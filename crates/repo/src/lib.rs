@@ -1,11 +1,46 @@
 //! Lottery-RS 数据层（设计文档 §8）。
 //!
-//! 红线 T5：数据库变更只经迁移器；T6：所有 SQL 参数绑定。
+//! 红线 T5：数据库变更只经迁移器；T6：所有 SQL 参数绑定；A1：审计只增。
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod audit;
 pub mod db;
+pub mod error;
 pub mod migrate;
+pub mod seed;
 
 pub use db::{apply_pragmas, open_in_memory, open_path};
+pub use error::{Error, Result};
 pub use migrate::{migrate, Migration, MigrationError};
+
+/// 全部迁移（版本从 1 连续递增；已发布的永不修改，只追加）。
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    name: "baseline",
+    sql: include_str!("../migrations/V1__baseline.sql"),
+}];
+
+/// 打开磁盘库 → PRAGMA 基线 → 迁移 → 种子。迁移失败必须阻断启动（E6002，红线 T5）。
+pub fn open_and_migrate(
+    path: &std::path::Path,
+) -> std::result::Result<rusqlite::Connection, lottery_core::CoreError> {
+    let mut conn = open_path(path).map_err(Error::from)?;
+    migrate(&mut conn, MIGRATIONS)?;
+    seed::ensure_builtin_roles(&conn)?;
+    audit::ensure_genesis(&conn)?;
+    Ok(conn)
+}
+
+/// 内存库版本，供各层集成测试使用。
+pub fn open_in_memory_migrated(
+) -> std::result::Result<rusqlite::Connection, lottery_core::CoreError> {
+    let mut conn = open_in_memory().map_err(Error::from)?;
+    migrate(&mut conn, MIGRATIONS)?;
+    seed::ensure_builtin_roles(&conn)?;
+    audit::ensure_genesis(&conn)?;
+    Ok(conn)
+}
+
+#[cfg(test)]
+mod schema_tests;
