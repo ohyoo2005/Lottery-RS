@@ -1,0 +1,86 @@
+//! 密码哈希（argon2id，FR-01 / NFR-04，根除旧版 P4）。
+//! 参数取 RFC 9106 推荐的低内存档：m=19 MiB, t=2, p=1。
+
+use crate::constants::PWD_MIN_LENGTH;
+use crate::error::{CoreError, ErrorCode};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
+use argon2::{Algorithm, Argon2, Params, Version};
+
+fn hasher() -> Result<Argon2<'static>, CoreError> {
+    let params =
+        Params::new(19 * 1024, 2, 1, None).map_err(|_| CoreError::new(ErrorCode::InvalidParam))?;
+    Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
+}
+
+/// 默认密码策略：长度 ≥ 8，且须同时含字母与数字。
+pub fn validate_policy(password: &str) -> Result<(), CoreError> {
+    let long_enough = password.chars().count() >= PWD_MIN_LENGTH;
+    let has_alpha = password.chars().any(|c| c.is_alphabetic());
+    let has_digit = password.chars().any(|c| c.is_ascii_digit());
+    if long_enough && has_alpha && has_digit {
+        Ok(())
+    } else {
+        Err(CoreError::with_msg(
+            ErrorCode::InvalidParam,
+            format!("密码至少 {PWD_MIN_LENGTH} 位，且需同时包含字母和数字，请修改后重新提交。"),
+        ))
+    }
+}
+
+/// 生成 PHC 格式的 argon2id 哈希串（含随机盐）。
+pub fn hash_password(password: &str) -> Result<String, CoreError> {
+    let salt = SaltString::generate(&mut OsRng);
+    hasher()?
+        .hash_password(password.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|_| CoreError::new(ErrorCode::InvalidParam))
+}
+
+/// 校验密码。哈希串损坏时按“校验失败”处理，不 panic、不泄露原因。
+pub fn verify_password(password: &str, phc: &str) -> bool {
+    match PasswordHash::new(phc) {
+        Ok(parsed) => Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok(),
+        Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip_and_format() {
+        let h = hash_password("Passw0rd!x").unwrap();
+        assert!(h.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"), "{h}");
+        assert!(verify_password("Passw0rd!x", &h));
+        assert!(!verify_password("Passw0rd!y", &h));
+    }
+
+    #[test]
+    fn same_password_gets_different_salt() {
+        assert_ne!(
+            hash_password("abc12345").unwrap(),
+            hash_password("abc12345").unwrap()
+        );
+    }
+
+    #[test]
+    fn corrupt_hash_is_rejected_not_panicking() {
+        assert!(!verify_password("x", "not-a-phc-string"));
+        assert!(!verify_password("x", ""));
+    }
+
+    #[test]
+    fn policy_enforced() {
+        assert!(validate_policy("abc12345").is_ok());
+        for bad in ["short1", "onlyletters", "12345678"] {
+            let e = validate_policy(bad).unwrap_err();
+            assert_eq!(e.code, ErrorCode::InvalidParam);
+            assert!(e.msg.contains("请"));
+        }
+    }
+}

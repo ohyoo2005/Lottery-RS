@@ -10,8 +10,10 @@
 - 错误转译：rusqlite/IO 错误转为 `CoreError`，**不得把 SQL/路径细节透传到上层**（§11.1）。
 
 ## 现状（M0）
-已有：`db.rs`（PRAGMA 基线、open_path/open_in_memory）、`migrate.rs`（迁移器 + 三条行为测试）。
-待做（M1）：`migrations/V1__baseline.sql`（设计文档 §8.3 全量 DDL + 视图 §8.4 + 审计触发器）、各仓储、备份。
+已有：`db.rs`、`migrate.rs`、`migrations/V1__baseline.sql`（§8.3/§8.4 全量，**已冻结，勿改**）、`audit.rs`（追加/全链校验）、`seed.rs`（内置角色）、`error.rs`（错误码转译）、`open_and_migrate`。
+待做：用户/会话/名单/奖项等业务仓储、备份与自愈（§15.3）。
+
+**审计写入约定**：`audit::append` 接收 `&Connection`，调用方必须在事务内传入 `&Transaction`，保证业务与审计同生共死。测试里故意 UPDATE/DELETE audit_log 的行须标注 `redline-ok`。
 
 ## 测试
 用 `open_in_memory()`；迁移器先行；触发器测试（UPDATE/DELETE audit_log 必须 RAISE）见 §19.3。
