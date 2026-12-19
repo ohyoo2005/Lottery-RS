@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "最小权限：仅核心窗口能力，文件对话框等随功能里程碑按需追加",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

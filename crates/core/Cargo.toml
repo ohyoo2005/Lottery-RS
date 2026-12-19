@@ -1,0 +1,15 @@
+[package]
+name = "lottery-core"
+description = "Lottery-RS 领域层：错误码、常量、状态机、抽奖引擎（零 Tauri / 零 rusqlite 依赖）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,71 @@
+# AGENTS.md · Lottery-RS 工程总规范
+
+> 给 AI 代理与新人的开发须知。**权威设计文档：`docs/design/Lottery-RS-design.md`**（以下简称“设计文档”）。本文件是它的执行摘要，冲突时以设计文档为准，并在 `worklog.md` 记录差异。
+
+## 1. 项目是什么
+
+企业年会抽奖系统 **Rust 重写版**：Rust + SQLite（rusqlite bundled）+ Tauri 2 桌面应用，前端 React 18 + TS strict + Ant Design 5（按需）+ lucky-canvas 核心（vendor 裁剪）。离线单机，无任何自动外联。是 v1.4.1（Vue 3 单文件版）的功能全量平移 + R1–R10 业务闭环补齐。
+
+## 2. 目录与分层（依赖方向：`ui → ipc → core`，`repo → core`；core 不依赖任何其他层）
+
+| 路径 | 职责 | 模块规范 |
+|------|------|----------|
+| `crates/core` | 领域层：错误码/常量/状态机/抽奖引擎/审计链；**零 Tauri、零 rusqlite 依赖** | `crates/core/AGENTS.md` |
+| `crates/repo` | 数据层：连接、PRAGMA、迁移器、仓储、备份读写 | `crates/repo/AGENTS.md` |
+| `crates/ipc` | 命令层：统一包络、DTO、权限守卫；**禁止业务逻辑** | `crates/ipc/AGENTS.md` |
+| `src-tauri` | Tauri 应用壳：窗口、生命周期、capabilities | `src-tauri/AGENTS.md` |
+| `ui` | 前端：页面、api 封装、vendor/lucky | `ui/AGENTS.md` |
+| `scripts` | 红线扫描、发版辅助 | `scripts/AGENTS.md` |
+| `docs` | 设计文档与交付文档集 | `docs/AGENTS.md` |
+
+> 注：设计文档 §7.3 写作“`core` 通过 trait 注入 `Repo`”，因此实际依赖是 `ipc/src-tauri → core`、`repo → core`（repo 实现 core 定义的 trait）。**禁止 core 反向依赖 repo/ipc/tauri。**
+
+## 3. 阶段门禁（S0–S6）
+
+不跳阶段、不省产出物。每完成一个阶段在 `worklog.md` 追加记录（含自检结果）再进入下一阶段。里程碑 M0–M5 与门禁见设计文档 §0.2 / §20。当前进度见 `worklog.md`。
+
+## 4. 硬性红线（违反任意一条 = 返工）
+
+完整表见设计文档 §0.3。开发时最常踩的：
+
+- **T1** 抽奖随机只允许 `getrandom` OS 熵 → ChaCha20Rng；前端禁 `Math.random()`。
+- **T2** 业务数据只存 SQLite；前端禁用 localStorage/sessionStorage 存业务数据。
+- **T3** 密钥不进源码；主密钥只在 OS keyring；派生用 argon2id。
+- **T4** IPC 只传 serde 纯 JSON DTO。
+- **T5** 库表变更只走迁移器（`PRAGMA user_version`），失败阻断启动；已有迁移文件**永不修改**。
+- **T6** SQL 一律参数绑定。
+- **A1** `audit_log` 只增（无 UPDATE/DELETE 语句 + DB 触发器兜底）。
+- **A2** 手机号明文生命周期最小化；落库 AES-256-GCM；日志/界面一律掩码。
+- **F1–F4** 公平性：先冻结池+公示 seed_hash；动画只是表演；内定必须披露；`BEGIN IMMEDIATE` 串行化。
+- **U1–U3** 全中文且错误含“下一步”；全局单模态结果层；预览与大屏同组件同管道。
+
+## 5. 编码规范
+
+- Rust：`cargo fmt`；`clippy -D warnings`；生产代码 **禁止 `unwrap()/expect()`**（workspace lint `deny`，测试豁免）；core/repo 禁止 panic。
+- TS：strict 全开，禁 `any`；ESLint 已内置 T1/T2 禁词。
+- 提交：Conventional Commits（`feat/fix/docs/test/chore/refactor`）；每个提交可编译；**先补测试再实现**；文档与代码同 PR。
+- 注释：业务函数中文注释；公共 API 写 rustdoc/TSDoc。
+- 错误码以 `crates/core/src/error.rs` 为唯一权威；新增码必须带中文文案（含下一步）。
+- 常量/枚举/权限码以 `crates/core/src/constants.rs` 为权威；前端禁止手写重复常量（`ui/src/gen/` 由构建生成，禁止手改）。
+
+## 6. 本地验证命令（提交前必须全绿）
+
+```bash
+bash scripts/redline-grep.sh
+cargo fmt --all -- --check
+cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings
+cargo test --workspace --exclude lottery-rs
+cd ui && npm run typecheck && npm run lint && npm test && npm run build
+```
+
+`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，默认排除；Windows 上用 `cargo check -p lottery-rs`，CI 的 `desktop` 任务会编译它。
+
+## 7. CI/CD
+
+- `.github/workflows/ci.yml`：红线扫描 / Rust（fmt+clippy+test）/ 前端 / Windows 壳编译。
+- `.github/workflows/release.yml`：打 `v*` 标签 → NSIS 安装包 + 便携 zip + `SHA256SUMS.txt` → GitHub Release。
+- 依赖更新：`.github/dependabot.yml`（周更）。
+
+## 8. 不确定时怎么办
+
+设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5 / lucky-canvas），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。

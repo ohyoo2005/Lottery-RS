@@ -1,0 +1,15 @@
+[package]
+name = "lottery-repo"
+description = "Lottery-RS 数据层：SQLite 连接、PRAGMA 基线、迁移器、仓储"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+lottery-core = { path = "../core" }
+rusqlite.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

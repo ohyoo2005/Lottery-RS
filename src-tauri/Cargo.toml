@@ -1,0 +1,21 @@
+[package]
+name = "lottery-rs"
+description = "Lottery-RS 企业年会抽奖系统（Tauri 2 应用壳）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+lottery-core = { path = "../crates/core" }
+lottery-repo = { path = "../crates/repo" }
+lottery-ipc = { path = "../crates/ipc" }
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

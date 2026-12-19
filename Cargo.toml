@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/repo", "crates/ipc", "src-tauri"]
+# 默认只构建/测试纯 Rust 三层；src-tauri 需要系统 WebView 依赖，由 CI 的桌面任务单独构建
+default-members = ["crates/core", "crates/repo", "crates/ipc"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+repository = "https://github.com/ohyoo2005/Lottery-RS"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+rusqlite = { version = "0.32", features = ["bundled", "backup", "chrono", "functions"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# 红线：core/repo/ipc 生产代码禁止 unwrap/expect（测试豁免，见各 crate 的 cfg_attr）
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind" # IPC 边界 catch_unwind 依赖 unwind（§11.3）

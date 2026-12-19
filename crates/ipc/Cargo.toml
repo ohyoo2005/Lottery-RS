@@ -1,0 +1,15 @@
+[package]
+name = "lottery-ipc"
+description = "Lottery-RS IPC 层：统一响应包络、DTO、权限守卫（禁止业务逻辑）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+lottery-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
