@@ -1,0 +1,11 @@
+//! Lottery-RS 领域层。
+//!
+//! 约束（设计文档 §7.3）：本 crate 不依赖 Tauri、不依赖 rusqlite，
+//! 通过 trait 注入仓储，保证可全速单测。
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod constants;
+pub mod error;
+
+pub use error::{CoreError, ErrorCode};
