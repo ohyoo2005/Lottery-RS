@@ -890,7 +890,9 @@ stateDiagram-v2
 | drawing | finish | drawn_count>0 | pending_confirm | E4004 |
 | pending_confirm | confirm | — | finished | E4004 |
 | pending_confirm | void | 理由必填 | voided | E1001 缺理由 |
-| 任意(非 voided) | void(轮次) | 仅 operator+，理由必填，中奖逐条置作废并释名额 | voided | E4004 |
+
+> **修订（2026-12-20，变更控制 §5.3）**：轮次作废**仅允许在 `pending_confirm` 态**执行（与状态图一致），原“任意非 voided 态均可作废”一行删除。轮次已 `finished` 后发现问题，只能逐条对中奖记录执行 `win_void`（`record:void` 权限 + 理由 + 审计），不得回退轮次状态。
+
 
 ### 9.3 中奖记录领奖状态机（R1/R7）
 
@@ -1015,7 +1017,7 @@ sequenceDiagram
 | round_finish | id | void | lottery:draw | E4004 | 提前收束进入待确认 |
 | round_confirm | id | void | lottery:draw | E4004 | "有效"：占名额+轮后自动备份 |
 | round_void | id, reason | void | lottery:draw | E1001/E4004 | "作废"：不占名额，中奖逐条置作废 |
-| round_redraw | base_round_id, reason | 新轮 id | lottery:draw | E4004/E1001 | 补抽轮：继承配置，kind=1（R1/R14） |
+| round_redraw | base_round_id, reason | 新轮 id | lottery:draw | E4004/E1001 | 补抽轮：继承配置，kind=1（R1） |
 
 **F. 大屏与预览（display）**
 
@@ -1025,7 +1027,7 @@ sequenceDiagram
 | window_open | kind(display/preview), payload | void | lottery:control | E6003 | 打开/聚焦大屏窗口 |
 | display_config_update | 事件推送（非命令） | draw://state, display://cfg | display:control | — | 后端广播给两窗口 |
 
-**G. 中奖核验（win，领奖闭环 R1/R7/R15）**
+**G. 中奖核验（win，领奖闭环 R1/R7）**
 
 | 命令 | 关键入参 | 出参 | 权限 | 错误码 | 说明 |
 |------|----------|------|------|--------|------|
@@ -1289,7 +1291,7 @@ COMMIT;  → 广播 draw://winners → 轮后自动备份（事务外，失败�
 | SESSION_TTL_MS | 12 小时 | 全天活动会话；管理端空闲 30 分钟锁屏（本地口令解锁），大屏不锁 |
 | BACKUP_KEEP_MANUAL | 30 份 | 手动备份保留 |
 | BACKUP_KEEP_AUTO | 10 份 | 自动备份滚动保留 |
-| CLAIM_CODE_LEN | 8 | 字母表 23 字符（去 I O 0 1 Z 的混淆字符集：ABCDEFHJKLMNPQRSTUVWXY23456789） |
+| CLAIM_CODE_LEN | 8 | 字母表 30 字符（去除 I O 0 1 Z 易混淆字符：ABCDEFHJKLMNPQRSTUVWXY23456789；2026-12-20 勘误，原写“23 字符”与字符串不符） |
 | POOL_FREEZE_TIMEOUT | 10 分钟 | 冻结超时未开奖提醒（可关闭） |
 | LOG_FILE_MAX_MB / KEEP_DAYS | 20 / 14 | 日志滚动（§13.4） |
 | PHONE_MASK_RULE | 138****5678 | 掩码预生成 |

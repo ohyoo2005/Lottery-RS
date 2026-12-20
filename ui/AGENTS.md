@@ -17,5 +17,6 @@
 ## 命令
 `npm run typecheck | lint | test | build`；开发 `npm run dev`（Tauri 固定端口 1420）。
 
-## 现状（M0）
-Vite + React + antd `zh_CN` 骨架；`api/envelope.ts`（含单测）、`api/client.ts`；`App.tsx` 调用 `app_hello_cmd` 验证 IPC。
+## 现状（M1）
+启动流程（`App.tsx`）：启动信息 → 首次运行凭据展示 → 恢复码 → 登录 → 强制改密 → 主页壳。`api/session.ts` 令牌与有效权限**仅内存**；`can(perm)` 只做集合判断（继承由后端展开）。`src/gen/` 由 `gen_constants` 生成。
+前端不得自行实现权限继承、错误文案等业务规则：错误文案直接展示后端 `msg`。

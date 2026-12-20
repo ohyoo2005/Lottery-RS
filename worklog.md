@@ -62,3 +62,30 @@
 - 测试：触发器拒绝改/删、拆触发器后仍能发现篡改、审计随事务回滚无 seq 空洞、名额视图派生、唯一/CHECK/外键约束、磁盘库重开幂等。
 
 **M1 尚未完成（下一批）**：登录/会话/锁定、keyring 主密钥 + 恢复码（T3）、手机号 AES-256-GCM、`auth_*` IPC 命令、`build.rs` 生成前端常量 JSON。
+
+## 2026-12-20 · 用户决策落实
+
+- 确认码字母表：按实际 30 字符字符串；设计文档 §12.5 勘误。
+- 轮次作废：以状态图为准，仅 `pending_confirm → voided`；设计文档 §9.2 迁移表“任意非 voided”一行已删并加修订说明；`finished` 之后只能逐条 `win_void`。
+- 权限继承映射 / operator 默认权限集：维持最小权限实现。
+- 其余存疑项统一登记于 `docs/design/pending-validation.md`，**全项目开发完成后回溯业务验证**。
+- 顺带勘误设计文档中不存在的需求编号 R14/R15。
+
+## 2026-12-20 · M1 第二批：认证、密钥与手机号加密、可登录的壳
+
+**已完成**
+- core：`crypto`（AES-256-GCM 手机号加解密、掩码、主密钥、恢复码包裹/解包、`random_below` 拒绝采样）、`keystore`（`KeyStore` trait + 内存/失效实现）、`session`（令牌与锁定纯逻辑）、`password::generate_initial_password`、`permission::effective_permissions`。
+- repo：`keys`（主密钥编排：首次生成/正常/降级 D3/需恢复码 E5003/恢复码恢复）、`auth`（登录失败也提交计数与审计、5 次锁 10 分钟、防用户名枚举、会话 12h、改密重建会话、首个管理员及重启重签发）。
+- ipc：`guard`（会话+权限守卫、panic 兜底 E6003、锁中毒兜底）、`auth_cmds`（auth_login/logout/me/change_password）、`boot`（启动编排、一次性机密展示、`key_recover`）。机密类型手写 `Debug` 防泄露。
+- src-tauri：命令接线 + keyring 适配（按平台开启后端特性）；**本次起在本地 Linux 真实编译并 clippy 通过**（已安装 Tauri 2 系统依赖）。
+- ui：登录 / 强制改密 / 首次运行凭据展示 / 恢复码 / 主页壳；令牌仅存内存；常量由 Rust 单源生成。
+- 工程：`gen_constants` 生成并在 CI 校验前端常量；新增 Linux 壳 clippy 任务；补齐 `@tauri-apps/cli` devDependency（S0 遗漏：CI 的 `tauri icon` 此前会因缺 CLI 失败）；提交占位图标（桌面端）。
+
+**自检（本地）**：core 35 / repo 36 / ipc 15 / ui 4 个测试全绿；fmt、clippy（含 src-tauri）`-D warnings` 零告警；红线脚本通过。
+
+**设计偏差/注意**
+- 常量生成用 example + CI diff（PV-09）；keyring 条目账号用固定名 `master-key`（PV-10）；首次运行机密仅内存，重启前未登录则重签发管理员初始密码（PV-11）。
+- 启动期失败目前仅写 stderr（Windows 发布版无控制台，用户看不到）——**原生错误框与损坏自愈在 M4（D1）补**，已登记 PV-12。
+- keyring 的 Windows/macOS 后端未在本机运行验证（仅 Linux 编译）；Linux 沙箱无 Secret Service，走 D3 降级路径。
+
+**M1 门禁核对（设计文档 §20）**：迁移器+全表 DDL ✔；登录/RBAC/审计链 ✔；keyring ✔（Windows 实机待验）；触发器与链测试 ✔；schema 冻结 ✔。

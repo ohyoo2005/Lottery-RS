@@ -9,9 +9,10 @@
 - 无任何自动外联（NFR-11）。
 
 ## 构建
-- 包名 `lottery-rs`，被 workspace `default-members` 排除（需系统 WebView）。Windows：`cargo check -p lottery-rs`；打包：`npx --prefix ui tauri build --bundles nsis`。
-- Linux 本地检查需先装 `libwebkit2gtk-4.1-dev` 等依赖（见 Tauri 官方前置条件）。
-- 图标：`icons/` 未提交时 CI 用 `ui/app-icon.png` 经 `tauri icon` 生成占位图标；**正式图标就绪后提交 `src-tauri/icons/` 并替换 `app-icon.png`**。
+- 包名 `lottery-rs`，被 workspace `default-members` 排除（需系统 WebView），检查用 `cargo clippy -p lottery-rs --all-targets -- -D warnings`；打包：`npx --prefix ui tauri build --bundles nsis`。
+- Linux 本地依赖：`libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libdbus-1-dev`（CI 的 `shell` 任务同款）。
+- 图标：`icons/` 已提交**占位图标**（由 `ui/app-icon.png` 经 `npx tauri icon` 生成，仅桌面端）；**正式图标就绪后替换 `ui/app-icon.png` 并重新生成**。
+- keyring 3.x 无默认后端，`Cargo.toml` 已按平台显式开启；条目账号固定为 `master-key`。
 
-## 现状（M0）
-仅注册 `app_hello_cmd` 用于连通性验证；主窗口 1280×800。
+## 现状（M1）
+已注册 `app_hello_cmd`、`app_boot_info`、`app_ack_first_run`、`key_recover`、`auth_login|logout|me|change_password`；`setup()` 负责开库 → 迁移 → `boot::boot`。命令体只转发，业务在 core/repo。

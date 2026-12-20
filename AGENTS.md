@@ -55,10 +55,12 @@ bash scripts/redline-grep.sh
 cargo fmt --all -- --check
 cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings
 cargo test --workspace --exclude lottery-rs
+cargo run -q -p lottery-core --example gen_constants -- --check   # 前端常量与 Rust 源一致
+cargo clippy -p lottery-rs --all-targets -- -D warnings            # Tauri 壳（需 Linux 系统依赖，见 src-tauri/AGENTS.md）
 cd ui && npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，默认排除；Windows 上用 `cargo check -p lottery-rs`，CI 的 `desktop` 任务会编译它。
+`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，`default-members` 默认排除，需显式 `-p lottery-rs`；CI 的 `shell`（Linux clippy）与 `desktop`（Windows 编译）任务覆盖它。
 
 ## 7. CI/CD
 

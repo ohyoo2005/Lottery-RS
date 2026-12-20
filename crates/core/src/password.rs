@@ -2,6 +2,7 @@
 //! 参数取 RFC 9106 推荐的低内存档：m=19 MiB, t=2, p=1。
 
 use crate::constants::PWD_MIN_LENGTH;
+use crate::crypto::random_below;
 use crate::error::{CoreError, ErrorCode};
 use argon2::password_hash::{
     rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
@@ -27,6 +28,29 @@ pub fn validate_policy(password: &str) -> Result<(), CoreError> {
             format!("密码至少 {PWD_MIN_LENGTH} 位，且需同时包含字母和数字，请修改后重新提交。"),
         ))
     }
+}
+
+const PWD_LETTERS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const PWD_DIGITS: &[u8] = b"23456789";
+
+fn pick(set: &[u8]) -> Result<char, CoreError> {
+    let i = random_below(set.len() as u32)? as usize;
+    Ok(set.get(i).copied().map(char::from).unwrap_or('A'))
+}
+
+/// 生成首次运行的随机初始密码（14 位，去易混字符，保证同时含字母与数字，满足默认策略）。
+pub fn generate_initial_password() -> Result<String, CoreError> {
+    let all: Vec<u8> = [PWD_LETTERS, PWD_DIGITS].concat();
+    let mut chars: Vec<char> = vec![pick(PWD_LETTERS)?, pick(PWD_DIGITS)?];
+    while chars.len() < 14 {
+        chars.push(pick(&all)?);
+    }
+    // Fisher-Yates 洗牌，避免“前两位固定为字母+数字”的规律
+    for i in (1..chars.len()).rev() {
+        let j = random_below(i as u32 + 1)? as usize;
+        chars.swap(i, j);
+    }
+    Ok(chars.into_iter().collect())
 }
 
 /// 生成 PHC 格式的 argon2id 哈希串（含随机盐）。
@@ -72,6 +96,17 @@ mod tests {
     fn corrupt_hash_is_rejected_not_panicking() {
         assert!(!verify_password("x", "not-a-phc-string"));
         assert!(!verify_password("x", ""));
+    }
+
+    #[test]
+    fn initial_password_meets_policy_and_is_random() {
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..200 {
+            let p = generate_initial_password().unwrap();
+            assert_eq!(p.chars().count(), 14);
+            assert!(validate_policy(&p).is_ok(), "{p}");
+            assert!(seen.insert(p));
+        }
     }
 
     #[test]

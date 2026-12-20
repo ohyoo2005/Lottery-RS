@@ -5,8 +5,12 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod auth_cmds;
+pub mod boot;
 pub mod envelope;
+pub mod guard;
 
+pub use auth_cmds::AppState;
 pub use envelope::ApiResponse;
 
 /// M0 连通性命令：返回应用版本，用于验证 IPC 通路。

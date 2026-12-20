@@ -9,8 +9,11 @@
 - `ErrorCode` 是错误码**唯一权威源**：新增码要在 `error_codes!` 宏里同时写中文文案（含下一步）；测试会校验唯一性/中文/句号。
 
 ## 现状（M0）
-已有：`error.rs`（§11.2 全量）、`constants.rs`（§12.5）、`audit.rs`（哈希链纯函数）、`permission.rs`（53 码+继承+内置角色）、`password.rs`（argon2id+策略）。
-待做：业务枚举（§12.4）、build.rs 生成 `ui/src/gen/constants.json`、手机号加解密与掩码、会话/锁定逻辑、状态机、抽奖引擎。
+已有：`error.rs`、`constants.rs`、`audit.rs`（哈希链）、`permission.rs`（53 码 + 继承 + `effective_permissions` + 内置角色）、`password.rs`（argon2id、策略、初始密码生成）、`crypto.rs`（AES-256-GCM 手机号、掩码、主密钥、恢复码）、`keystore.rs`（`KeyStore` trait）、`session.rs`（令牌与锁定纯逻辑）。
+待做：业务枚举（§12.4）、状态机、抽奖引擎、样式 Schema。
+
+**前端常量单源**：改了 `ErrorCode` / 权限码 / `constants.rs` 后必须运行 `cargo run -p lottery-core --example gen_constants` 并提交 `ui/src/gen/`；CI 以 `--check` 校验 diff = 0。
+**随机数**：一切随机只用 `crypto::random_bytes` / `random_below`（`getrandom`），不得引入 `rand::thread_rng`（红线 T1）。
 
 ## 测试
 目标行覆盖 ≥ 85%（NFR-08）。状态机迁移表全路径、重复中奖策略矩阵、权重展开必须覆盖；公平性统计测试（χ²）进 CI（设计文档 §19.2）。
