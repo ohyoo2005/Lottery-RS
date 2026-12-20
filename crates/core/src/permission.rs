@@ -127,6 +127,16 @@ pub fn has_permission<S: AsRef<str>>(granted: &[S], required: &str) -> bool {
     })
 }
 
+/// 展开继承后的**有效权限**（去重、按权威清单顺序）。前端按钮显隐只用它，
+/// 从而不必在前端重复实现继承规则。未知权限码被丢弃（fail closed）。
+pub fn effective_permissions<S: AsRef<str>>(granted: &[S]) -> Vec<&'static str> {
+    ALL_PERMISSIONS
+        .iter()
+        .copied()
+        .filter(|p| has_permission(granted, p))
+        .collect()
+}
+
 /// 内置角色的默认权限集（`is_system=1`，不可删）。
 pub fn builtin_role_permissions(code: &str) -> Option<Vec<&'static str>> {
     match code {
@@ -224,6 +234,22 @@ mod tests {
                 assert!(!NON_INHERITABLE.contains(k), "{k} 敏感权限不得出现在继承表");
             }
         }
+    }
+
+    #[test]
+    fn effective_permissions_expand_inheritance_but_not_sensitive() {
+        let eff = effective_permissions(&["participant:manage", "record:claim", "bogus:code"]);
+        assert!(eff.contains(&"participant:manage") && eff.contains(&"participant:import"));
+        assert!(eff.contains(&"record:claim"), "显式授予的敏感权限保留");
+        assert!(!eff.contains(&"record:void") && !eff.contains(&"bogus:code"));
+        assert_eq!(
+            effective_permissions(&["backup:manage"])
+                .iter()
+                .filter(|p| p.starts_with("backup:"))
+                .count(),
+            3
+        );
+        assert!(effective_permissions::<&str>(&[]).is_empty());
     }
 
     #[test]

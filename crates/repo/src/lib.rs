@@ -5,8 +5,10 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod audit;
+pub mod auth;
 pub mod db;
 pub mod error;
+pub mod keys;
 pub mod migrate;
 pub mod seed;
 

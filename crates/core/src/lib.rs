@@ -7,8 +7,11 @@
 
 pub mod audit;
 pub mod constants;
+pub mod crypto;
 pub mod error;
+pub mod keystore;
 pub mod password;
 pub mod permission;
+pub mod session;
 
 pub use error::{CoreError, ErrorCode};

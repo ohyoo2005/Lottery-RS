@@ -19,3 +19,13 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
+
+# keyring 3.x 无默认后端，必须按平台显式开启（Windows 凭据管理器 / macOS 钥匙串 / Linux Secret Service）
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }

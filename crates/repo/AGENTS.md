@@ -11,7 +11,10 @@
 
 ## 现状（M0）
 已有：`db.rs`、`migrate.rs`、`migrations/V1__baseline.sql`（§8.3/§8.4 全量，**已冻结，勿改**）、`audit.rs`（追加/全链校验）、`seed.rs`（内置角色）、`error.rs`（错误码转译）、`open_and_migrate`。
-待做：用户/会话/名单/奖项等业务仓储、备份与自愈（§15.3）。
+新增：`auth.rs`（登录/会话/锁定/改密/首个管理员）、`keys.rs`（主密钥编排）。
+待做：名单/奖项/活动/轮次等业务仓储、备份与自愈（§15.3）。
+
+**认证约定**：业务失败（密码错、锁定）也要 COMMIT 失败计数与审计，只有基础设施错误才回滚；对外错误一律不区分“用户名不存在”与“密码错误”。
 
 **审计写入约定**：`audit::append` 接收 `&Connection`，调用方必须在事务内传入 `&Transaction`，保证业务与审计同生共死。测试里故意 UPDATE/DELETE audit_log 的行须标注 `redline-ok`。
 
