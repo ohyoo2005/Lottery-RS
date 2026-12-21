@@ -9,6 +9,7 @@ pub mod activity;
 pub mod audit;
 pub mod constants;
 pub mod crypto;
+pub mod draw;
 pub mod error;
 pub mod keystore;
 pub mod password;

@@ -14,6 +14,7 @@ pub mod keys;
 pub mod migrate;
 pub mod participant;
 pub mod prize;
+pub mod round;
 pub mod rule;
 pub mod seed;
 pub mod seed_defaults;

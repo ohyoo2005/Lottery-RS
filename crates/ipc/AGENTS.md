@@ -18,3 +18,5 @@ M2 新增：`prep_cmds`（名单/奖项/活动/策略/设置/字典/敏感词/�
 
 ## 测试
 每条 API 至少 1 正常 + 1 权限拒绝（E1003）+ 1 会话失效（E1002）用例（§19.4）。
+
+M3 新增：`round_cmds`。新增命令须同步 `src-tauri/src/round.rs`、`main.rs` handler、`ui/src/api/round.ts`。

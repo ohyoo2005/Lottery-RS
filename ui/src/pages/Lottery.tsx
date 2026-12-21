@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useState } from 'react';
+import { emit, listen } from '@tauri-apps/api/event';
+import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { activityGet, activityPage, settingGet, type Activity, type ActivityPrize } from '../api/prep';
+import * as rd from '../api/round';
+import { ROUND, POLICY_LABEL, type DisplayState, type Round, type Winner } from '../api/round';
+import { can } from '../api/session';
+import Stage, { MODE_LABEL } from '../display/Stage';
+import { act, showError } from '../utils/useAsync';
+
+/** 抽奖控制台：轮次四步（准备→开始→抽取→确认）+ 预览 + 复算验证。预览与大屏共用 Stage（红线 U3）。 */
+export default function Lottery() {
+  const [acts, setActs] = useState<Activity[]>([]);
+  const [aid, setAid] = useState<number>();
+  const [prizes, setPrizes] = useState<ActivityPrize[]>([]);
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [state, setState] = useState<DisplayState | null>(null);
+  const [reveal, setReveal] = useState<Winner[] | null>(null);
+  const [spinMs, setSpinMs] = useState(3000);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Partial<rd.RoundInput> | null>(null);
+  const [report, setReport] = useState<rd.VerifyReport | null>(null);
+  const [unfinished, setUnfinished] = useState<Round[]>([]);
+  const canDraw = can('lottery:draw');
+
+  useEffect(() => {
+    activityPage(1, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError);
+    settingGet('draw').then((s) => setSpinMs(Math.max(1, Number(s['draw.spin_min_secs'] ?? 3)) * 1000)).catch(() => undefined);
+    rd.roundUnfinished().then(setUnfinished).catch(() => undefined);
+  }, []);
+
+  const reload = useCallback(async () => {
+    if (!aid) return;
+    try {
+      const [rs, st, d] = await Promise.all([rd.roundList(aid), rd.displayStateGet(aid), activityGet(aid)]);
+      setRounds(rs);
+      setState(st);
+      setPrizes(d.prizes);
+      void emit('display://cfg', st); // 推送给大屏窗口
+    } catch (e) {
+      showError(e);
+    }
+  }, [aid]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  // 大屏窗口就绪后补发一次当前数据
+  useEffect(() => {
+    const off = listen('display://ready', () => state && void emit('display://cfg', state));
+    return () => void off.then((f) => f());
+  }, [state]);
+
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true);
+    await act(fn, ok, reload);
+    setBusy(false);
+  };
+
+  const doDraw = async (r: Round) => {
+    setBusy(true);
+    try {
+      const out = await rd.roundDraw(r.id);
+      setReveal(out.winners); // 事务已提交，表演开始（红线 F2）
+      if (out.quotaFull) message.info('名额已抽满，可以“收束本轮”。');
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  };
+
+  const openWin = async (kind: 'display' | 'preview') => {
+    if (!aid) return;
+    try {
+      await rd.windowOpen(kind, aid);
+      setTimeout(() => state && void emit('display://cfg', state), 800);
+    } catch (e) {
+      showError(e);
+      message.info('已切换为单窗口模式：请直接使用下方预览区作为大屏。');
+    }
+  };
+
+  const reasonPrompt = (title: string, onOk: (reason: string) => Promise<unknown>) => {
+    let reason = '';
+    Modal.confirm({
+      title,
+      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = e.target.value)} />,
+      okText: '确定',
+      cancelText: '取消',
+      onOk: async () => {
+        if (!reason.trim()) {
+          message.error('请填写理由后再确定。');
+          return Promise.reject(new Error('empty'));
+        }
+        await run(() => onOk(reason), '已完成。');
+      },
+    });
+  };
+
+  const actions = (r: Round) => {
+    if (!canDraw) return <Typography.Text type="secondary">无抽奖权限</Typography.Text>;
+    const b = (label: string, fn: () => Promise<unknown>, type: 'primary' | 'default' = 'default') => (
+      <Button size="small" type={type} disabled={busy} onClick={() => void run(fn)}>{label}</Button>
+    );
+    switch (r.status) {
+      case ROUND.DRAFT:
+        return (
+          <Space>
+            <Button size="small" onClick={() => setEditing(r)}>编辑</Button>
+            {b('冻结名单池', () => rd.roundFreeze(r.id), 'primary')}
+            <Popconfirm title="删除此轮次？" onConfirm={() => void run(() => rd.roundDelete(r.id))}><Button size="small" danger>删除</Button></Popconfirm>
+          </Space>
+        );
+      case ROUND.FROZEN:
+        return <Space>{b('开始开奖', () => rd.roundStart(r.id), 'primary')}{b('解冻', () => rd.roundUnfreeze(r.id))}</Space>;
+      case ROUND.DRAWING:
+        return (
+          <Space>
+            <Button size="small" type="primary" disabled={busy || r.remainingQty <= 0 || phaseSpinning(reveal)} onClick={() => void doDraw(r)}>抽取一批（{Math.min(r.batchSize, r.remainingQty)} 人）</Button>
+            {b('收束本轮', () => rd.roundFinish(r.id))}
+          </Space>
+        );
+      case ROUND.PENDING:
+        return (
+          <Space>
+            {b('确认有效', () => rd.roundConfirm(r.id), 'primary')}
+            <Button size="small" danger disabled={busy} onClick={() => reasonPrompt('作废本轮结果', (x) => rd.roundVoid(r.id, x))}>作废</Button>
+          </Space>
+        );
+      case ROUND.FINISHED:
+        return <Button size="small" disabled={busy} onClick={() => reasonPrompt('补抽（空出名额时使用）', (x) => rd.roundRedraw(r.id, x, r.batchSize))}>补抽</Button>;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      {unfinished.length > 0 && (
+        <Alert type="warning" showIcon closable message={`有 ${unfinished.length} 个轮次停在“开奖中”`} description="可能是上次异常退出。请核对中奖名单后选择“收束本轮”，或继续抽取。" />
+      )}
+      <Space wrap>
+        <Select style={{ width: 280 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: `${a.name}（${a.status === 1 ? '进行中' : '未激活/已结束'}）` }))} />
+        <Button disabled={!aid} onClick={() => void openWin('display')}>打开大屏</Button>
+        <Button disabled={!aid} onClick={() => void openWin('preview')}>独立预览窗口</Button>
+        {canDraw && <Button type="primary" disabled={!aid || prizes.length === 0} onClick={() => setEditing({ activityId: aid, apId: prizes[0]?.apId, name: '', repeatPolicy: 1, batchSize: 1 })}>新建轮次</Button>}
+      </Space>
+      {state && (
+        <div>
+          <Typography.Text type="secondary">预览（与大屏同一组件，抽奖模式：{MODE_LABEL[state.drawMode] ?? '-'}）</Typography.Text>
+          <Stage state={state} reveal={reveal} spinMs={spinMs} onDone={() => setReveal(null)} />
+        </div>
+      )}
+      <Table<Round>
+        rowKey="id"
+        size="small"
+        pagination={false}
+        dataSource={rounds}
+        columns={[
+          { title: '轮次', dataIndex: 'name', render: (v: string, r) => <>{v}{r.kind === 1 && <Tag color="orange" style={{ marginLeft: 6 }}>补抽</Tag>}</> },
+          { title: '奖项', dataIndex: 'prizeName' },
+          { title: '状态', dataIndex: 'statusLabel', render: (v: string) => <Tag>{v}</Tag> },
+          { title: '每批', dataIndex: 'batchSize', width: 60 },
+          { title: '已抽/剩余名额', render: (_: unknown, r) => `${r.drawnCount} / ${r.remainingQty}` },
+          { title: '重复策略', dataIndex: 'repeatPolicy', render: (v: number) => POLICY_LABEL[v] },
+          { title: '池人数', dataIndex: 'poolTotal', render: (v: number | null) => v ?? '-' },
+          { title: '操作', render: (_: unknown, r) => <Space>{actions(r)}{r.status >= ROUND.PENDING && r.status !== ROUND.VOIDED && <Button size="small" onClick={() => void rd.fairnessVerify(r.id).then(setReport).catch(showError)}>复算验证</Button>}</Space> },
+        ]}
+        expandable={{
+          rowExpandable: (r) => !!r.seedHash,
+          expandedRowRender: (r) => (
+            <Descriptions size="small" column={1}>
+              <Descriptions.Item label="seed_hash（开奖前公示）">{r.seedHash}</Descriptions.Item>
+              <Descriptions.Item label="member_hash（名单池指纹）">{r.memberHash}</Descriptions.Item>
+              <Descriptions.Item label="算法">{r.algoVer}</Descriptions.Item>
+              {r.voidReason && <Descriptions.Item label="作废理由">{r.voidReason}</Descriptions.Item>}
+            </Descriptions>
+          ),
+        }}
+      />
+      <Modal open={!!editing} title={editing?.id ? '编辑轮次' : '新建轮次'} onCancel={() => setEditing(null)} destroyOnClose
+        onOk={() => editing && void act(() => rd.roundUpsert({ ...(editing as rd.RoundInput), activityId: aid ?? 0 }), '已保存。', async () => { setEditing(null); await reload(); })}>
+        <Form layout="vertical">
+          <Form.Item label="轮次名称"><Input maxLength={60} value={editing?.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Form.Item>
+          <Form.Item label="奖项"><Select value={editing?.apId} onChange={(v) => setEditing({ ...editing, apId: v })} options={prizes.map((p) => ({ value: p.apId, label: `${p.prizeName}（共 ${p.totalQty} 个）` }))} /></Form.Item>
+          <Form.Item label="每批抽取人数（1–100）"><InputNumber min={1} max={100} value={editing?.batchSize} onChange={(v) => setEditing({ ...editing, batchSize: v ?? 1 })} /></Form.Item>
+          <Form.Item label="重复中奖策略"><Select value={editing?.repeatPolicy} onChange={(v) => setEditing({ ...editing, repeatPolicy: v })} options={POLICY_LABEL.map((l, i) => ({ value: i, label: l }))} /></Form.Item>
+        </Form>
+      </Modal>
+      <Modal open={!!report} title="复算验证" footer={null} onCancel={() => setReport(null)} width={680}>
+        {report && (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Alert type={report.ok ? 'success' : 'error'} showIcon message={report.ok ? '验证通过：按种子复算的结果与落库记录完全一致。' : '验证未通过：请保护现场并联系审计人员。'} />
+            <Descriptions size="small" column={1} bordered>
+              <Descriptions.Item label="seed_hash">{report.seedHash}</Descriptions.Item>
+              <Descriptions.Item label="种子（开奖后公开）">{report.seedHex ?? '尚未公开'}</Descriptions.Item>
+              <Descriptions.Item label="种子与哈希">{report.seedHashOk === null ? '-' : report.seedHashOk ? '一致' : '不一致'}</Descriptions.Item>
+              <Descriptions.Item label="名单池指纹">{report.memberHashOk ? '一致' : '不一致'}</Descriptions.Item>
+            </Descriptions>
+            <Table size="small" rowKey="drawIndex" pagination={false} dataSource={report.draws}
+              columns={[{ title: '第几次抽取', dataIndex: 'drawIndex', render: (v: number) => v + 1 }, { title: '结果', dataIndex: 'ok', render: (v: boolean) => (v ? <Tag color="green">一致</Tag> : <Tag color="red">不一致</Tag>) }, { title: '说明', dataIndex: 'note' }]} />
+          </Space>
+        )}
+      </Modal>
+    </Space>
+  );
+}
+
+function phaseSpinning(reveal: Winner[] | null): boolean {
+  return reveal !== null;
+}

@@ -7,6 +7,7 @@ import { useIdle } from '../api/idle';
 import { applyTheme } from '../api/theme';
 const Activities = lazy(() => import('./Activities'));
 const Dicts = lazy(() => import('./Dicts'));
+const Lottery = lazy(() => import('./Lottery'));
 const Help = lazy(() => import('./Help'));
 const Participants = lazy(() => import('./Participants'));
 const Prizes = lazy(() => import('./Prizes'));
@@ -31,6 +32,7 @@ const PAGES: Page[] = [
   { key: 'participants', label: '名单管理', perm: 'participant:manage', render: () => <Participants /> },
   { key: 'prizes', label: '奖项管理', perm: 'prize:manage', render: () => <Prizes /> },
   { key: 'activities', label: '活动管理', perm: 'lottery:control', render: () => <Activities /> },
+  { key: 'lottery', label: '抽奖控制台', perm: 'lottery:control', render: () => <Lottery /> },
   { key: 'dicts', label: '字典管理', render: () => <Dicts /> },
   { key: 'sensitive', label: '敏感词', perm: 'sensitive:manage', render: () => <Sensitive /> },
   { key: 'settings', label: '系统设置', render: () => <Settings /> },

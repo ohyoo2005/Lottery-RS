@@ -106,3 +106,20 @@
 **新增待验证项**：PV-15…PV-27（见 `docs/design/pending-validation.md`），PV-13 已调整、PV-08 已解决。
 
 **未验证**：前端页面未在真实 Tauri 窗口中人工点测（沙箱无显示环境）；CI 仍待仓库改公开后首次实跑。
+
+## 2026-12-21 · M3 抽奖核心
+
+**已完成**
+- core：`draw`（轮次状态机 §9.2、seed/seed_hash/member_hash/eligible_hash、加权 Fisher–Yates + ChaCha20、内定优先、领奖码），新增依赖 `rand_chacha`（随机只来自 OS 熵种子 → ChaCha20，红线 T1）。
+- repo：`round`（轮次增删改、冻结生成池快照+种子、解冻、开始、**抽取单事务**含 E4008 哨兵、收束/确认/作废（仅待确认态）、补抽、`verify` 逐次重放复算、启动扫描、`display_state`）；全部写操作 `BEGIN IMMEDIATE` + 同事务审计。
+- ipc：`round_cmds`（轮次/抽取/大屏状态/事件回看/复算，权限 control/draw/record:view/登录态）。
+- src-tauri：`round.rs` 转发 + `draw://state`、`draw://winners` 事件（事务提交后才广播）+ `window_open` 大屏/预览窗口；capabilities 加入 display/preview 窗口。
+- ui：抽奖控制台（轮次四步、预览、复算验证、未完成轮次提示）、共用舞台组件 `Stage`（4 种模式）、大屏页 `#/display`、样式解析 `display/style.ts`。
+
+**自检（本地）**：见 PR 描述中的验证结果。
+
+**M3 门禁（§20）核对**：四步+池快照+commit-reveal ✔；公平性统计（卡方）单元测试 ✔（未进 CI 独立任务，PV-36）；U3 同组件测试 ✔（源码级断言，未做 E2E）；**性能 30fps/千人名单未实测**（PV-31）；样式系统仅最小实现（PV-29）。
+
+**新增待验证项**：PV-28…PV-36。
+
+**未验证**：真实 Tauri 窗口（大屏/多窗口事件/动画）未点测；CI 未实跑。
