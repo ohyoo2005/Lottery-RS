@@ -33,6 +33,16 @@
 | PV-26 | “加入全部人员”会把“禁抽”人员也加入名单池（池内以标签显示），冻结快照（M3）时再按状态过滤 | `repo::activity::pool_add` | M3 冻结 | 待验证 |
 | PV-27 | 敏感词不内置任何词库（需自行添加/导入）；命中范围=姓名/部门/标签；审计不记录敏感词本身 | `repo::support` | 名单敏感词检测 | 待验证 |
 
+| PV-28 | 抽取可复算的设计：每次抽取用 `SHA256("draw-v1"‖seed‖round_id‖draw_index)` 派生独立 ChaCha20 流；draw_event 载荷保存当次候选名单（id+权重）、候选哈希、内定名单、中奖 id；`fairness_verify` 据此逐次重放。2 万人池时单条事件载荷约 200KB | `core::draw`、`repo::round::draw/replay` | 公平性 F1、§11.5 | 待验证 |
+| PV-29 | 样式系统本期为最小实现：活动 `style_config` 只认 background/textColor/accent（#RRGGBB）、title、showSeedHash，三层优先级在**前端** `display/style.ts` 解析（设计 §17.2 要求 Rust 侧统一解析），预设层暂为空；完整 Schema 与 Rust 侧解析留待样式编辑器 | `ui/src/display/style.ts` | §17.2.3、PV-21 | 待验证 |
+| PV-30 | 轮后自动备份（§11.5）依赖 M4 备份模块，本期 `round_confirm` 不触发备份；备份落地后在 `src-tauri/src/round.rs` 事务外补调用 | `repo::round::confirm` | NFR-05 | 待 M4 |
+| PV-31 | 未引入 lucky-canvas vendor：四种大屏模式（滚动/转盘/九宫格/老虎机）用 React+CSS 自实现，动画只用固定字符，不含名单；30fps/千人名单性能指标与 D5 降级未做实测（`simple` 属性已预留） | `ui/src/display/Stage.tsx` | §17.2、§19.6 | 待验证 |
+| PV-32 | 大屏/预览窗口不持有令牌：管理端经 `display://cfg` 事件推送完整状态，大屏窗口就绪时发 `display://ready` 请求补发；窗口创建失败返回 E6003，前端提示改用内嵌预览（D8 单窗口模式的简化版） | `src-tauri/src/round.rs`、`ui/src/pages/Display.tsx` | §10.2-F、D8 | 待验证 |
+| PV-33 | 冻结后被改为禁抽/回收站的人，抽取时仍会被剔除（事件里记录 excluded 数量）；冻结后新增的禁奖规则同样生效；冻结后新增内定规则会生效（内定读取活动当前规则，披露在事件里）。是否应在冻结后锁定策略请业务确认 | `repo::round::draw` | 公平性 F1/F3 | 待验证 |
+| PV-34 | 候选人数少于本批人数时一律报 E4003（不做“能抽几个抽几个”）；每批自动裁剪为奖项剩余名额；补抽轮批量取 min(请求, 剩余名额) 且重复策略继承原轮 | `repo::round` | §9.2 | 待验证 |
+| PV-35 | 种子明文存于 `draw_round.seed`（本机 SQLite，未加密）；DTO 不含种子，轮次进入待确认后才通过 `fairness_verify` 公开。是否需用主密钥加密种子请评审 | `repo::round::freeze` | 红线 F1/T3 | 待验证 |
+| PV-36 | 卡方检验目前在 core 单元测试内（单抽 20000 次/100 人池、批量入选 10000 次/50 人池，α=0.001），尚未接入 CI 的独立统计任务；`draw_event_list` 需 `record:view`，`fairness_verify` 仅需登录态 | `core::draw::tests` | §19.2 | 待验证 |
+
 ## 已决事项（留档）
 
 | 日期 | 事项 | 结论 |

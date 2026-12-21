@@ -28,3 +28,6 @@
 - `src/api/idle.ts`：空闲锁屏（PV-13）；`src/utils/`：文件下载/base64、图片压缩（≤64KB）、`usePagedList`/`act`/`showError`。
 - 设置页的取值范围只是输入提示，**以后端 `core::settings` 为准**；错误一律展示后端 `msg`（红线 U1/U2）。
 - 无 jsdom：当前只测纯函数（`utils`、`api`）；页面级交互测试随 M3 引入 testing-library 后补。
+
+## M3 新增
+`display/Stage.tsx` 是大屏与预览**唯一**的舞台组件（红线 U3，有源码级测试）；动画禁止 `Math.random`。`pages/Display.tsx` 为大屏窗口页，数据来自 `display://cfg` 事件。

@@ -3,6 +3,7 @@
 
 mod keystore;
 mod prep;
+mod round;
 
 use lottery_ipc::auth_cmds::{LoginArgs, LoginDto, MeDto};
 use lottery_ipc::boot::BootInfo;
@@ -99,6 +100,24 @@ fn main() {
             auth_logout,
             auth_me,
             auth_change_password,
+            round::round_list,
+            round::round_get,
+            round::round_upsert,
+            round::round_delete,
+            round::round_freeze,
+            round::round_unfreeze,
+            round::round_start,
+            round::round_draw,
+            round::round_finish,
+            round::round_confirm,
+            round::round_void,
+            round::round_redraw,
+            round::round_winners,
+            round::round_unfinished,
+            round::display_state_get,
+            round::draw_event_list,
+            round::fairness_verify,
+            round::window_open,
             prep::participant_page,
             prep::participant_get,
             prep::participant_upsert,

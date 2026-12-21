@@ -22,3 +22,5 @@ M2 新增：`participant`/`prize`/`activity`/`rule`/`setting`/`support`/`seed_de
 
 ## 测试
 用 `open_in_memory()`；迁移器先行；触发器测试（UPDATE/DELETE audit_log 必须 RAISE）见 §19.3。
+
+M3 新增：`round`（四步开奖、抽取单事务、复算）。抽取只能在 `round::draw` 的一个 IMMEDIATE 事务内落库；改动抽取逻辑须同步 `replay`。

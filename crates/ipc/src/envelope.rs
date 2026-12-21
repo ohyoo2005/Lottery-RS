@@ -24,6 +24,10 @@ impl<T: Serialize> ApiResponse<T> {
         ApiResponse::Ok { ok: true, data }
     }
 
+    pub fn is_ok(&self) -> bool {
+        matches!(self, ApiResponse::Ok { .. })
+    }
+
     pub fn err(e: &CoreError) -> Self {
         ApiResponse::Err {
             ok: false,

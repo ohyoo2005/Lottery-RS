@@ -19,3 +19,6 @@
 
 ## M2 新增
 `src/prep.rs`：筹备类 47 个命令的纯转发层（`token` 由前端传入，`now` 由壳层注入）；新增命令后须在 `main.rs` 的 `generate_handler!` 里注册 `prep::<name>`。
+
+## M3 新增
+`round.rs`：轮次命令转发、事件广播（仅在事务成功后）、`window_open`。大屏窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。

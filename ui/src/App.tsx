@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Result, Spin } from 'antd';
 import { appBootInfo, authLogout, type BootInfo, type LoginResult, type Me } from './api/client';
 import { clearSession, getToken, setSession } from './api/session';
@@ -8,8 +8,14 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Recovery from './pages/Recovery';
 
+const Display = lazy(() => import('./pages/Display'));
+
 /** 启动流程：读取启动信息 → (首次运行凭据) → (恢复码) → 登录 → (强制改密) → 主页。 */
 export default function App() {
+  // 大屏/预览窗口：不走登录流程，数据由管理端事件推送
+  if (window.location.hash.startsWith('#/display') || window.location.hash.startsWith('#/preview')) {
+    return <Suspense fallback={<Spin style={{ display: 'block', margin: '30vh auto' }} />}><Display /></Suspense>;
+  }
   const [boot, setBoot] = useState<BootInfo | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
