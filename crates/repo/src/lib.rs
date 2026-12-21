@@ -4,24 +4,46 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod activity;
 pub mod audit;
 pub mod auth;
+pub mod common;
 pub mod db;
 pub mod error;
 pub mod keys;
 pub mod migrate;
+pub mod participant;
+pub mod prize;
+pub mod rule;
 pub mod seed;
+pub mod seed_defaults;
+pub mod setting;
+pub mod support;
 
 pub use db::{apply_pragmas, open_in_memory, open_path};
 pub use error::{Error, Result};
 pub use migrate::{migrate, Migration, MigrationError};
 
 /// 全部迁移（版本从 1 连续递增；已发布的永不修改，只追加）。
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "baseline",
-    sql: include_str!("../migrations/V1__baseline.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "baseline",
+        sql: include_str!("../migrations/V1__baseline.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "activity_member",
+        sql: include_str!("../migrations/V2__activity_member.sql"),
+    },
+];
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
 
 /// 打开磁盘库 → PRAGMA 基线 → 迁移 → 种子。迁移失败必须阻断启动（E6002，红线 T5）。
 pub fn open_and_migrate(
@@ -30,6 +52,7 @@ pub fn open_and_migrate(
     let mut conn = open_path(path).map_err(Error::from)?;
     migrate(&mut conn, MIGRATIONS)?;
     seed::ensure_builtin_roles(&conn)?;
+    seed_defaults::ensure_defaults(&conn, now_ms())?;
     audit::ensure_genesis(&conn)?;
     Ok(conn)
 }
@@ -40,9 +63,12 @@ pub fn open_in_memory_migrated(
     let mut conn = open_in_memory().map_err(Error::from)?;
     migrate(&mut conn, MIGRATIONS)?;
     seed::ensure_builtin_roles(&conn)?;
+    seed_defaults::ensure_defaults(&conn, now_ms())?;
     audit::ensure_genesis(&conn)?;
     Ok(conn)
 }
 
 #[cfg(test)]
 mod schema_tests;
+#[cfg(test)]
+pub(crate) mod testutil;

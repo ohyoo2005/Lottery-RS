@@ -89,3 +89,20 @@
 - keyring 的 Windows/macOS 后端未在本机运行验证（仅 Linux 编译）；Linux 沙箱无 Secret Service，走 D3 降级路径。
 
 **M1 门禁核对（设计文档 §20）**：迁移器+全表 DDL ✔；登录/RBAC/审计链 ✔；keyring ✔（Windows 实机待验）；触发器与链测试 ✔；schema 冻结 ✔。
+
+## 2026-12-21 · M2 筹备功能
+
+**已完成**
+- core：`roster`（工号/姓名/手机号/权重/标签校验、敏感词命中、头像校验、LIKE 转义）、`xlsx`（calamine 读 / rust_xlsxwriter 写，防公式注入）、`settings`（键白名单+取值校验）、`activity`（状态机 §9.1、活动/奖项/策略校验）、`sanitize`（帮助文章 ammonia 白名单）、`permission::permission_label`（53 码中文名，PV-08 已解决）。
+- repo：迁移 **V2 `activity_member`**（PV-15）；`participant`（CRUD/回收站/彻底删除/排序/头像/导入/导出/模板，手机号 AES-GCM 落库+掩码）、`prize`、`activity`（活动 CRUD、奖项绑定、名单池增删/复制、状态迁移、样式）、`rule`（内定/禁奖）、`setting`、`support`（字典/敏感词/帮助）、`seed_defaults`（人员类型字典 + 6 篇使用说明）。全部写操作与审计同事务。
+- ipc：`prep_cmds` 47 个命令，权限按 §10.2 逐条守卫（内定需 `strategy:fixed`、明文导出需 `participant:export` + `export:plain_phone`）；二进制 base64 进出。
+- src-tauri：`prep.rs` 转发层。
+- ui：管理端外壳（权限过滤菜单、空闲锁屏）+ 名单/奖项/活动（奖项绑定、名单池、策略）/设置/字典/敏感词/帮助 7 页；主题单写者 `api/theme.ts`；页面按需加载。
+
+**自检（本地）**：core 65 / repo 83 / ipc 25 / ui 7 个测试全绿；fmt、clippy（含 src-tauri）`-D warnings` 零告警；红线脚本、常量一致性通过。
+
+**M2 门禁（§20）核对**：API 集成测试齐 ✔（ipc 层覆盖权限矩阵、双权限导出、强制改密闸门、审计链完整）；**导入 2 万行达标** ✔（debug 构建约 1.2 秒，测试内断言 <30s）；筹备闭环可用 ✔（名单→奖项→活动→绑定→名单池→策略→激活）。
+
+**新增待验证项**：PV-15…PV-27（见 `docs/design/pending-validation.md`），PV-13 已调整、PV-08 已解决。
+
+**未验证**：前端页面未在真实 Tauri 窗口中人工点测（沙箱无显示环境）；CI 仍待仓库改公开后首次实跑。

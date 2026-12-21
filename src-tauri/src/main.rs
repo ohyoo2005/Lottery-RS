@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod keystore;
+mod prep;
 
 use lottery_ipc::auth_cmds::{LoginArgs, LoginDto, MeDto};
 use lottery_ipc::boot::BootInfo;
@@ -98,6 +99,53 @@ fn main() {
             auth_logout,
             auth_me,
             auth_change_password,
+            prep::participant_page,
+            prep::participant_get,
+            prep::participant_upsert,
+            prep::participant_soft_delete,
+            prep::participant_restore,
+            prep::participant_purge,
+            prep::participant_import,
+            prep::participant_export,
+            prep::participant_template,
+            prep::participant_photo_set,
+            prep::participant_photo_get,
+            prep::participant_sort,
+            prep::prize_page,
+            prep::prize_upsert,
+            prep::prize_delete,
+            prep::prize_icon_set,
+            prep::prize_icon_get,
+            prep::activity_page,
+            prep::activity_get,
+            prep::activity_upsert,
+            prep::activity_delete,
+            prep::activity_set_status,
+            prep::activity_prize_bind,
+            prep::activity_prize_update,
+            prep::activity_prize_unbind,
+            prep::activity_prize_sort,
+            prep::activity_pool_add,
+            prep::activity_pool_remove,
+            prep::activity_pool_page,
+            prep::activity_pool_copy,
+            prep::activity_style_get,
+            prep::activity_style_set,
+            prep::prize_rule_set,
+            prep::prize_rule_remove,
+            prep::prize_rule_list,
+            prep::setting_get,
+            prep::setting_set,
+            prep::dict_list,
+            prep::dict_upsert,
+            prep::dict_delete,
+            prep::sw_page,
+            prep::sw_upsert,
+            prep::sw_delete,
+            prep::sw_import,
+            prep::help_page,
+            prep::help_upsert,
+            prep::help_delete,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| fatal(&e.to_string()));

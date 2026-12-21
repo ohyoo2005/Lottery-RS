@@ -9,6 +9,7 @@ pub mod auth_cmds;
 pub mod boot;
 pub mod envelope;
 pub mod guard;
+pub mod prep_cmds;
 
 pub use auth_cmds::AppState;
 pub use envelope::ApiResponse;

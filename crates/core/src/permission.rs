@@ -109,6 +109,66 @@ const INHERITS: &[(&str, &[&str])] = &[
     ("system:setting", &["setting:edit"]),
 ];
 
+/// 权限码的中文名称（用于“权限不足”提示与角色配置页，PV-08）。
+pub fn permission_label(code: &str) -> &'static str {
+    match code {
+        "lottery:draw" => "执行抽奖",
+        "lottery:control" => "抽奖控制台",
+        "display:control" => "大屏控制",
+        "prize:manage" => "奖项管理",
+        "prize:create" => "新增奖项",
+        "prize:edit" => "编辑奖项",
+        "prize:delete" => "删除奖项",
+        "participant:manage" => "名单管理",
+        "participant:create" => "新增人员",
+        "participant:edit" => "编辑人员",
+        "participant:delete" => "删除人员",
+        "participant:import" => "导入名单",
+        "participant:export" => "导出名单",
+        "record:view" => "查看中奖记录",
+        "record:export" => "导出中奖记录",
+        "record:claim" => "核销领奖",
+        "record:void" => "作废中奖记录",
+        "record:forfeit" => "登记弃奖",
+        "activity:create" => "新建活动",
+        "activity:edit" => "编辑活动",
+        "activity:delete" => "删除活动",
+        "activity:draw" => "激活/结束活动",
+        "activity:export" => "导出活动结果",
+        "activity:archive" => "归档活动",
+        "strategy:config" => "抽奖策略配置",
+        "strategy:edit" => "编辑抽奖策略",
+        "strategy:fixed" => "设置内定",
+        "user:manage" => "用户管理",
+        "user:create" => "新增用户",
+        "user:edit" => "编辑用户",
+        "user:delete" => "删除用户",
+        "user:reset" => "重置用户密码",
+        "role:manage" => "角色管理",
+        "role:view" => "查看角色",
+        "backup:manage" => "备份管理",
+        "backup:export" => "导出备份",
+        "backup:restore" => "恢复备份",
+        "backup:clear" => "清理备份",
+        "system:reset" => "重置系统数据",
+        "system:setting" => "系统设置",
+        "setting:edit" => "修改设置",
+        "dict:manage" => "字典管理",
+        "dict:edit" => "编辑字典",
+        "sensitive:manage" => "敏感词管理",
+        "sensitive:edit" => "编辑敏感词",
+        "help:edit" => "编辑使用说明",
+        "menu:manage" => "菜单管理",
+        "log:view" => "查看操作日志",
+        "audit:verify" => "校验审计链",
+        "ops:view" => "查看运维信息",
+        "ops:operate" => "运维操作",
+        "export:plain_phone" => "导出明文手机号",
+        "migrate:run" => "数据迁移",
+        _ => "该操作",
+    }
+}
+
 /// 校验权限码是否合法（防止角色表里混入拼写错误的码）。
 pub fn is_valid_permission(code: &str) -> bool {
     ALL_PERMISSIONS.contains(&code)
@@ -192,6 +252,19 @@ mod tests {
         assert_eq!(ALL_PERMISSIONS.len(), 53);
         let set: HashSet<_> = ALL_PERMISSIONS.iter().collect();
         assert_eq!(set.len(), 53);
+    }
+
+    #[test]
+    fn every_permission_has_a_chinese_label() {
+        for p in ALL_PERMISSIONS {
+            let l = permission_label(p);
+            assert_ne!(l, "该操作", "{p} 缺少中文名称");
+            assert!(
+                l.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                "{p}"
+            );
+        }
+        assert_eq!(permission_label("bogus"), "该操作");
     }
 
     #[test]

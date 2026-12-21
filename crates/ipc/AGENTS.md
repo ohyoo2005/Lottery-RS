@@ -11,7 +11,8 @@
 
 ## 现状（M0）
 已有：`envelope.rs`、`guard.rs`（`authorize` 会话+权限守卫、`run` panic 兜底、`lock_db`）、`auth_cmds.rs`（A 组 auth_*）、`boot.rs`（启动编排、`key_recover`、一次性机密）。
-待做：按里程碑接入 §10.2 的 B–L 组命令；事件广播。
+M2 新增：`prep_cmds`（名单/奖项/活动/策略/设置/字典/敏感词/帮助，47 个命令；权限按 §10.2 逐条守卫；二进制 base64 进出）。新增命令须同步：`src-tauri/src/prep.rs` 转发 + `main.rs` handler 注册 + `ui/src/api/prep.ts`。
+待做：轮次/抽奖/大屏/核验/审计/备份/运维组命令；事件广播。
 
 **新增命令的固定写法**：`run(|| { let conn = lock_db(..)?; authorize(&conn, token, Access::Perm("x:y"), now)?; ...调 repo/core... })`。含机密的 DTO 必须手写 `Debug`。
 
