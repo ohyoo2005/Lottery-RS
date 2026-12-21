@@ -20,3 +20,11 @@
 ## 现状（M1）
 启动流程（`App.tsx`）：启动信息 → 首次运行凭据展示 → 恢复码 → 登录 → 强制改密 → 主页壳。`api/session.ts` 令牌与有效权限**仅内存**；`can(perm)` 只做集合判断（继承由后端展开）。`src/gen/` 由 `gen_constants` 生成。
 前端不得自行实现权限继承、错误文案等业务规则：错误文案直接展示后端 `msg`。
+
+## M2 新增
+- `src/api/prep.ts`：筹备类命令的类型化封装（令牌显式传入；xlsx/图片 base64）。新增后端命令必须同步此文件。
+- `src/pages/`：Participants / Prizes / Activities（含奖项绑定、名单池、策略三个标签页）/ Settings / Dicts / Sensitive / Help；`Home.tsx` 按**有效权限**过滤菜单，页面用 `React.lazy` 按需加载（前端 JS 预算 gzip ≤900KB）。
+- `src/api/theme.ts` 是主题**单写者**：设置页保存、登录后加载都走 `applyTheme`，`main.tsx` 的 `ConfigProvider` 订阅（§16.2）。
+- `src/api/idle.ts`：空闲锁屏（PV-13）；`src/utils/`：文件下载/base64、图片压缩（≤64KB）、`usePagedList`/`act`/`showError`。
+- 设置页的取值范围只是输入提示，**以后端 `core::settings` 为准**；错误一律展示后端 `msg`（红线 U1/U2）。
+- 无 jsdom：当前只测纯函数（`utils`、`api`）；页面级交互测试随 M3 引入 testing-library 后补。

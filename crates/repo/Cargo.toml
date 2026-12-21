@@ -7,12 +7,17 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+data-encoding = "2.11.1"
 getrandom = "0.3.4"
 hex = "0.4.3"
 lottery-core = { path = "../core" }
 rusqlite.workspace = true
+serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+calamine = "0.30.1"

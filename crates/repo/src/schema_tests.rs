@@ -64,7 +64,7 @@ fn baseline_creates_all_tables_and_sets_version() {
     let v: u32 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 1);
+    assert_eq!(v as usize, crate::MIGRATIONS.len());
     for t in [
         "participant",
         "activity",

@@ -3,7 +3,7 @@
 //! 注意：这里只做“谁能调用”的判定，不含业务规则（业务在 core）。
 
 use crate::envelope::ApiResponse;
-use lottery_core::permission::has_permission;
+use lottery_core::permission::{has_permission, permission_label};
 use lottery_core::{CoreError, ErrorCode};
 use lottery_repo::auth::{validate_session, SessionCtx};
 use rusqlite::Connection;
@@ -34,14 +34,21 @@ pub fn authorize(
             return Err(CoreError::new(ErrorCode::MustChangePwd));
         }
         if !has_permission(&ctx.permissions, perm) {
-            return Err(CoreError::with_msg(
-                ErrorCode::PermissionDenied,
-                // 中文权限名称表在 M2 补齐（PV-08），当前先展示权限码
-                format!("当前账号没有「{perm}」权限，请联系管理员开通。"),
-            ));
+            return Err(permission_denied(perm));
         }
     }
     Ok(ctx)
+}
+
+/// 权限不足（E1003），文案含中文权限名与下一步（红线 U1）。
+pub fn permission_denied(perm: &str) -> CoreError {
+    CoreError::with_msg(
+        ErrorCode::PermissionDenied,
+        format!(
+            "当前账号没有「{}」权限，请联系管理员开通。",
+            permission_label(perm)
+        ),
+    )
 }
 
 /// 命令执行包装：捕获 panic 转 E6003，**进程不崩**（§11.3）；Mutex 中毒同样转 E6003。
@@ -109,7 +116,7 @@ mod tests {
 
         let e = authorize(&c, &aud, Access::Perm("lottery:draw"), T0).unwrap_err();
         assert_eq!(e.code, ErrorCode::PermissionDenied);
-        assert!(e.msg.contains("联系管理员"));
+        assert!(e.msg.contains("联系管理员") && e.msg.contains("执行抽奖"));
         assert!(authorize(&c, &aud, Access::Perm("audit:verify"), T0).is_ok());
         // operator 拥有 participant:manage，继承 participant:import；但没有 strategy:fixed
         assert!(authorize(&c, &op, Access::Perm("participant:import"), T0).is_ok());

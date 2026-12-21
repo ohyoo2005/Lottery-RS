@@ -16,3 +16,6 @@
 
 ## 现状（M1）
 已注册 `app_hello_cmd`、`app_boot_info`、`app_ack_first_run`、`key_recover`、`auth_login|logout|me|change_password`；`setup()` 负责开库 → 迁移 → `boot::boot`。命令体只转发，业务在 core/repo。
+
+## M2 新增
+`src/prep.rs`：筹备类 47 个命令的纯转发层（`token` 由前端传入，`now` 由壳层注入）；新增命令后须在 `main.rs` 的 `generate_handler!` 里注册 `prep::<name>`。
