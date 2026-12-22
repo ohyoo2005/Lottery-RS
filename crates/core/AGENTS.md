@@ -22,3 +22,5 @@ M2 新增：`roster`（名单校验/敏感词/头像）、`xlsx`（Excel 读写�
 M3 新增：`draw`（轮次状态机、commit-reveal 哈希、确定性抽取 `pick`、领奖码）。抽取算法变更必须升 `ALGO_VER`，否则历史轮次无法复算。
 
 M4 新增：`crypto::{seal_backup, open_backup}`（备份文件格式 `LRSBK1`，改格式须升魔数并保持旧版可读）；`backup:restore` 不可继承，改权限表须重跑 `gen_constants`。
+
+M5 新增：`crypto::legacy_decrypt_phone` 仅供迁移使用，禁止用于新数据。

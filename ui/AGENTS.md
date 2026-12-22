@@ -34,3 +34,6 @@
 
 ## M4 新增
 `pages/{Records,Audit,Ops}.tsx` + `api/ops.ts`。恢复成功后必须重新登录（会话随备份回退）；危险操作（恢复/重置）一律要求键入确认词且文案含下一步。
+
+## M5 新增
+`pages/Migrate.tsx`（先预检后正式迁移）、`api/m5.ts`；`Home.tsx` 含隐私声明闸门与 `system://degraded` 横幅；`Lottery.tsx` 含 D11 恢复向导（不得自动处理未完成轮次）。

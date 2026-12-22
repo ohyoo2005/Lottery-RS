@@ -21,12 +21,13 @@ export default function Lottery() {
   const [editing, setEditing] = useState<Partial<rd.RoundInput> | null>(null);
   const [report, setReport] = useState<rd.VerifyReport | null>(null);
   const [unfinished, setUnfinished] = useState<Round[]>([]);
+  const [wizard, setWizard] = useState(false);
   const canDraw = can('lottery:draw');
 
   useEffect(() => {
     activityPage(1, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError);
     settingGet('draw').then((s) => setSpinMs(Math.max(1, Number(s['draw.spin_min_secs'] ?? 3)) * 1000)).catch(() => undefined);
-    rd.roundUnfinished().then(setUnfinished).catch(() => undefined);
+    rd.roundUnfinished().then((u) => { setUnfinished(u); setWizard(u.length > 0); }).catch(() => undefined);
   }, []);
 
   const reload = useCallback(async () => {
@@ -140,8 +141,24 @@ export default function Lottery() {
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       {unfinished.length > 0 && (
-        <Alert type="warning" showIcon closable message={`有 ${unfinished.length} 个轮次停在“开奖中”`} description="可能是上次异常退出。请核对中奖名单后选择“收束本轮”，或继续抽取。" />
+        <Alert type="warning" showIcon message={`有 ${unfinished.length} 个轮次停在“开奖中”`} description="可能是上次异常退出，请逐个核对后处理。"
+          action={<Button size="small" onClick={() => setWizard(true)}>打开恢复向导</Button>} />
       )}
+      <Modal open={wizard && unfinished.length > 0} title="异常中断恢复向导" footer={<Button onClick={() => setWizard(false)}>稍后处理</Button>} onCancel={() => setWizard(false)} width={640}>
+        <Typography.Paragraph>以下轮次在上次关闭时仍处于“开奖中”。系统不会自动处理：请先到“中奖核验”页核对已抽出的名单，再逐轮选择——</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">「收束本轮」：保留已抽出的结果，进入待确认；「继续抽取」：关闭向导，在下方轮次列表里继续抽。</Typography.Paragraph>
+        <Table size="small" rowKey="id" pagination={false} dataSource={unfinished}
+          columns={[
+            { title: '轮次', dataIndex: 'name' },
+            { title: '已抽 / 本批', render: (_: unknown, r: Round) => `${r.drawnCount} / ${r.batchSize}` },
+            { title: '操作', render: (_: unknown, r: Round) => canDraw ? (
+              <Space>
+                <Popconfirm title="确认收束本轮？" description="将按已抽出的结果收束，之后可确认有效或作废。" okText="收束" cancelText="取消"
+                  onConfirm={() => act(() => rd.roundFinish(r.id), '已收束。', async () => { setUnfinished(await rd.roundUnfinished()); await reload(); })}><a>收束本轮</a></Popconfirm>
+                <a onClick={() => { setAid(r.activityId); setWizard(false); }}>继续抽取</a>
+              </Space>) : '无权限' },
+          ]} />
+      </Modal>
       <Space wrap>
         <Select style={{ width: 280 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: `${a.name}（${a.status === 1 ? '进行中' : '未激活/已结束'}）` }))} />
         <Button disabled={!aid} onClick={() => void openWin('display')}>打开大屏</Button>

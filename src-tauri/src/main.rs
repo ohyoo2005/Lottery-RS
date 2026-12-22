@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod keystore;
+mod m5;
 mod ops;
 mod prep;
 mod round;
@@ -137,6 +138,15 @@ fn main() {
             ops::sys_info,
             ops::sys_health,
             ops::sys_recover_note,
+            m5::privacy_status,
+            m5::privacy_accept,
+            m5::pii_anonymize,
+            m5::pii_retention_preview,
+            m5::pii_retention_purge,
+            m5::ops_db_stats,
+            m5::ops_data_browse,
+            m5::migrate_from_v1,
+            m5::app_about,
             round::round_list,
             round::round_get,
             round::round_upsert,

@@ -2221,6 +2221,7 @@ dependencies = [
  "data-encoding",
  "getrandom 0.3.4",
  "hex",
+ "pbkdf2",
  "rand_chacha 0.10.1",
  "rust_xlsxwriter",
  "serde",
@@ -2234,11 +2235,13 @@ name = "lottery-ipc"
 version = "0.1.0"
 dependencies = [
  "data-encoding",
+ "hex",
  "lottery-core",
  "lottery-repo",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
 ]
 
@@ -2246,12 +2249,14 @@ dependencies = [
 name = "lottery-repo"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm",
  "calamine",
  "data-encoding",
  "fs2",
  "getrandom 0.3.4",
  "hex",
  "lottery-core",
+ "pbkdf2",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2806,6 +2811,16 @@ dependencies = [
  "base64ct",
  "rand_core 0.6.4",
  "subtle",
+]
+
+[[package]]
+name = "pbkdf2"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
+dependencies = [
+ "digest 0.10.7",
+ "hmac",
 ]
 
 [[package]]

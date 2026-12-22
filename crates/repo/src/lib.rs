@@ -11,10 +11,13 @@ pub mod auth;
 pub mod backup;
 pub mod common;
 pub mod db;
+pub mod dbview;
 pub mod error;
 pub mod keys;
+pub mod legacy;
 pub mod migrate;
 pub mod participant;
+pub mod pii;
 pub mod prize;
 pub mod report;
 pub mod round;
@@ -74,6 +77,8 @@ pub fn open_in_memory_migrated(
     Ok(conn)
 }
 
+#[cfg(test)]
+mod chaos_tests;
 #[cfg(test)]
 mod schema_tests;
 #[cfg(test)]

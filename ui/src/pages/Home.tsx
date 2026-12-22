@@ -1,4 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
+import { privacyAccept, privacyStatus } from '../api/m5';
 import { Alert, Button, Form, Input, Layout, Menu, Modal, Result, Space, Spin, Typography } from 'antd';
 import { authLogin, authLogout, type Me } from '../api/client';
 import { settingGet } from '../api/prep';
@@ -10,6 +12,7 @@ const Dicts = lazy(() => import('./Dicts'));
 const Audit = lazy(() => import('./Audit'));
 const OpsPage = lazy(() => import('./Ops'));
 const Records = lazy(() => import('./Records'));
+const Migrate = lazy(() => import('./Migrate'));
 const Lottery = lazy(() => import('./Lottery'));
 const Help = lazy(() => import('./Help'));
 const Participants = lazy(() => import('./Participants'));
@@ -39,6 +42,7 @@ const PAGES: Page[] = [
   { key: 'records', label: '中奖核验', perm: 'record:view', render: () => <Records /> },
   { key: 'audit', label: '审计日志', perm: 'log:view', render: () => <Audit /> },
   { key: 'ops', label: '运维与备份', perm: 'ops:view', render: () => <OpsPage /> },
+  { key: 'migrate', label: '旧系统迁移', perm: 'migrate:run', render: () => <Migrate /> },
   { key: 'dicts', label: '字典管理', render: () => <Dicts /> },
   { key: 'sensitive', label: '敏感词', perm: 'sensitive:manage', render: () => <Sensitive /> },
   { key: 'settings', label: '系统设置', render: () => <Settings /> },
@@ -51,6 +55,15 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
   const [key, setKey] = useState(pages[0]?.key ?? 'help');
   const [idleMinutes, setIdleMinutes] = useState(30);
   const [locked, setLocked] = useState(false);
+  const [needPrivacy, setNeedPrivacy] = useState(false);
+  const [degraded, setDegraded] = useState<string | null>(null);
+
+  useEffect(() => {
+    privacyStatus().then((t) => setNeedPrivacy(t == null)).catch(() => undefined);
+    // D10：后台自动备份失败等降级事件
+    const off = listen<{ msg: string }>('system://degraded', (e) => setDegraded(e.payload.msg));
+    return () => void off.then((f) => f());
+  }, []);
 
   useEffect(() => {
     settingGet()
@@ -81,10 +94,19 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
         {keyringDegraded && (
           <Alert banner type="warning" message="密钥保护已降级，请尽快修复系统凭据库，并确认已妥善保管恢复码。" />
         )}
+        {degraded && <Alert banner closable type="error" message={degraded} onClose={() => setDegraded(null)} />}
         <Layout.Content style={{ padding: 24 }}>
           {cur ? <Suspense fallback={<Spin style={{ display: 'block', margin: '20vh auto' }} />}>{cur.render()}</Suspense> : <Result status="403" title="没有可用的页面" subTitle="当前账号没有任何页面权限，请联系管理员开通。" />}
         </Layout.Content>
       </Layout>
+      {needPrivacy && !locked && (
+        <Modal open closable={false} maskClosable={false} keyboard={false} title="隐私声明" okText="我已阅读并知晓" cancelButtonProps={{ style: { display: 'none' } }}
+          onOk={() => privacyAccept().then(() => setNeedPrivacy(false)).catch(() => undefined)}>
+          <Typography.Paragraph>本系统仅收集抽奖必需的信息（姓名、部门、工号、手机号、头像），手机号可不填。</Typography.Paragraph>
+          <Typography.Paragraph>所有数据只保存在本机，不会上传到任何服务器；手机号加密存储，界面与日志只显示掩码。</Typography.Paragraph>
+          <Typography.Paragraph>如需删除个人信息，可在“名单管理”中对人员执行“清除个人信息”，或在“运维与备份”中按活动保留期批量清除。</Typography.Paragraph>
+        </Modal>
+      )}
       {locked && <LockScreen username={me.user.username} onUnlocked={() => setLocked(false)} onLogout={onLogout} />}
     </Layout>
   );
