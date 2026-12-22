@@ -52,6 +52,12 @@
 | PV-44 | D12 时钟检查仅为健康检查项（与最新审计时间比较，容差 5 分钟），无单调计数器；D2 磁盘守卫目前只用于冻结/抽取/备份，未覆盖导入等写入 | `repo::sys::health`、`ipc::round_cmds` | D2/D12 | 待验证 |
 | PV-45 | 轮后自动备份在 Tauri 壳事务外执行，失败发 `system://degraded`（前端尚未全局订阅展示，仅健康检查可见）；启动/每日备份失败仅 eprintln（PV-30 已解决） | `src-tauri/src/round.rs`、`main.rs` | D10 | 待验证 |
 | PV-46 | 公平性报告 HTML、台账 xlsx、审计导出（≤5 万行）、扫码枪录入、备份/恢复/重置交互均未在真机点测；Windows/macOS 密钥环、混沌演练 D1–D12（§19.7）、kill -9 崩溃矩阵、性能未跑；PIPL 功能（隐私告知/留存清理/匿名化）、`ops_data_browse`/`ops_db_stats`、帮助页构建哈希未做；D11 恢复向导仍为提示条（未做弹窗向导） | 全局 | §19.7、§21 | 待验证 |
+| PV-47 | 隐私合规：匿名化把人员置为“禁抽”、工号改 `ANON-<id>`；保留期以活动 `updated_at` 近似归档时间（无独立归档时间列）；仅处理“不在任何未归档活动名单池”的成员；隐私声明在登录后首次弹出（非启动前，因无令牌无法写审计） | `repo::pii` | §15.4 | 待验证 |
+| PV-48 | 公平性复算快照（`pool_member`）与 `draw_event` 仍保留工号/姓名，否则 `member_hash` 无法复算；匿名化不触及快照，彻底清除需备份后“全部重置”。是否改为哈希化快照请评审 | `repo::pii`、`repo::round::verify` | F1 vs PIPL | 待评审 |
+| PV-49 | 旧系统迁移的备份 JSON 字段名（participants/prizes/records、employeeId/fixedPrizeId/excludedPrizeIds/sysStatus…）与手机号加密格式（PBKDF2-SHA256 10 万次 + 旧盐，`nonce‖密文‖tag`，盐取 `meta.salt`）均按设计文档推断；**必须用 v1.4.1 真实备份验证**。records 迁入后合成一个 `algo_ver=legacy-v1.4.1` 的已确认轮次，不可复算；旧 users/settings/logs/dicts/help 暂未迁移（需用户重建账号） | `repo::legacy`、`core::crypto::legacy_decrypt_phone` | §21 | 待真实备份验证 |
+| PV-50 | 数据浏览为只读白名单表（不含 sys_user/session/app_meta），隐藏 phone_enc/photo/icon/seed/payload 列；`draw_event.payload` 不展示 | `repo::dbview` | §10.2-L | 待验证 |
+| PV-51 | 崩溃矩阵为“事务级”自动化模拟（丢弃连接），非真实 kill -9；D3–D9、D12 的硬件/系统类演练未自动化，见《运维手册》§7 | `repo::chaos_tests` | §19.7 | 待真机验证 |
+| PV-52 | “关于”页 sha256 对当前可执行文件整体读入内存计算；便携版/安装版路径差异未实测 | `ipc::m5_cmds::app_about` | §15.5 | 待真机验证 |
 
 ## 已决事项（留档）
 

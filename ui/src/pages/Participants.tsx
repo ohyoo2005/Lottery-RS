@@ -8,6 +8,7 @@ import {
   participantSoftDelete, participantTemplate, participantUpsert, participantImport, dictList,
   type DictItem, type ImportReport, type Participant, type ParticipantFilter, type ParticipantInput,
 } from '../api/prep';
+import { piiAnonymize } from '../api/m5';
 import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import { dateStamp, downloadBase64, fileToBase64 } from '../utils/files';
@@ -90,6 +91,12 @@ export default function Participants() {
           <Popconfirm title={`将 ${sel.length} 人移入回收站？`} okText="移入" cancelText="取消"
             onConfirm={() => act(() => participantSoftDelete(sel), '已移入回收站。', async () => { setSel([]); await reload(); })}>
             <Button>批量删除（{sel.length}）</Button>
+          </Popconfirm>
+        )}
+        {sel.length > 0 && can('participant:delete') && (
+          <Popconfirm title={`清除 ${sel.length} 人的个人信息？`} description="姓名、手机号、头像将被永久清除并标记为禁抽，中奖统计保留，无法恢复。" okText="清除" cancelText="取消"
+            onConfirm={() => act(() => piiAnonymize(sel), '已清除个人信息。', async () => { setSel([]); await reload(); })}>
+            <Button danger>清除个人信息（{sel.length}）</Button>
           </Popconfirm>
         )}
         {sel.length > 0 && bin && can('participant:delete') && (

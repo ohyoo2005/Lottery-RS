@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Descriptions, Form, Input, Modal, Radio, Space, Switch, Table, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import * as ops from '../api/ops';
+import * as m5 from '../api/m5';
+import { activityPage, type Activity } from '../api/prep';
+import { Select } from 'antd';
 import { can } from '../api/session';
 import { act, showError } from '../utils/useAsync';
 
@@ -163,11 +166,85 @@ export default function OpsPage() {
           />
         </Card>
       )}
+      {can('ops:view') && <DataBrowse />}
+      {can('participant:delete') && <Retention />}
+      <AboutCard />
       {can('system:reset') && (
         <Card size="small" title="危险操作">
           <Form layout="inline"><Form.Item><Button danger onClick={reset}>数据重置…</Button></Form.Item></Form>
         </Card>
       )}
     </Space>
+  );
+}
+
+/** 数据浏览：只读、白名单表、手机号/头像/种子等敏感列不展示。 */
+function DataBrowse() {
+  const [stats, setStats] = useState<m5.TableStat[]>([]);
+  const [table, setTable] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<{ cols: string[]; rows: unknown[][]; total: number }>({ cols: [], rows: [], total: 0 });
+  useEffect(() => { m5.dbStats().then(setStats).catch(showError); }, []);
+  useEffect(() => {
+    if (!table) return;
+    m5.dataBrowse(table, page, 20).then((p) => setData({ cols: (p.items[0] ?? []) as string[], rows: p.items.slice(1), total: p.total })).catch(showError);
+  }, [table, page]);
+  return (
+    <Card size="small" title="数据浏览（只读）">
+      <Select style={{ width: 280 }} placeholder="选择数据表" value={table} onChange={(v) => { setTable(v); setPage(1); }}
+        options={stats.map((s) => ({ value: s.name, label: `${s.name}（${s.rows} 行）` }))} />
+      {table && (
+        <Table size="small" style={{ marginTop: 12 }} rowKey={(_, i) => String(i)} scroll={{ x: true }}
+          dataSource={data.rows}
+          pagination={{ current: page, pageSize: 20, total: data.total, showSizeChanger: false, onChange: setPage }}
+          columns={data.cols.map((c, i) => ({ title: c, render: (_: unknown, r: unknown[]) => (r[i] == null ? '-' : String(r[i])) }))} />
+      )}
+    </Card>
+  );
+}
+
+/** 保留期清除：对已归档活动，到期后一键清除其名单池成员的个人信息。 */
+function Retention() {
+  const [acts, setActs] = useState<Activity[]>([]);
+  const [aid, setAid] = useState<number>();
+  const [days, setDays] = useState('90');
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => { activityPage(4, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError); }, []);
+  const purge = () => {
+    let confirm = '';
+    Modal.confirm({
+      title: '保留期清除个人信息',
+      content: (<Space direction="vertical" style={{ width: '100%' }}>
+        <Alert type="error" showIcon message={`将永久清除 ${n ?? 0} 人的姓名、手机号、头像（中奖统计保留），无法恢复。建议先备份。`} />
+        <Input placeholder="请输入 PURGE 以确认" onChange={(e) => (confirm = e.target.value)} />
+      </Space>),
+      okText: '清除', okButtonProps: { danger: true }, cancelText: '取消',
+      onOk: async () => { try { const c = await m5.piiRetentionPurge(aid as number, Number(days), confirm); message.success(`已清除 ${c} 人。`); setN(null); } catch (e) { showError(e); return Promise.reject(e); } },
+    });
+  };
+  return (
+    <Card size="small" title="个人信息保留期清除（已归档活动）">
+      <Space wrap>
+        <Select style={{ width: 240 }} placeholder="选择已归档活动" value={aid} onChange={(v) => { setAid(v); setN(null); }} options={acts.map((a) => ({ value: a.id, label: a.name }))} />
+        <Input style={{ width: 120 }} addonAfter="天" value={days} onChange={(e) => setDays(e.target.value)} />
+        <Button disabled={!aid} onClick={() => void act(async () => setN(await m5.piiRetentionPreview(aid as number)))}>预览人数</Button>
+        <Button danger disabled={!aid || !n} onClick={purge}>清除{n != null ? `（${n} 人）` : ''}</Button>
+      </Space>
+    </Card>
+  );
+}
+
+/** 关于：版本与主程序 sha256，用于与发布页 SHA256SUMS.txt 比对（自校验）。 */
+function AboutCard() {
+  const [a, setA] = useState<m5.About | null>(null);
+  useEffect(() => { m5.appAbout().then(setA).catch(() => undefined); }, []);
+  if (!a) return null;
+  return (
+    <Card size="small" title="关于">
+      <Descriptions size="small" column={1}>
+        <Descriptions.Item label="版本">{a.version}</Descriptions.Item>
+        <Descriptions.Item label="主程序 SHA-256">{a.exeSha256 ?? '无法读取'}</Descriptions.Item>
+      </Descriptions>
+    </Card>
   );
 }

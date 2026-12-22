@@ -26,3 +26,5 @@ M2 新增：`participant`/`prize`/`activity`/`rule`/`setting`/`support`/`seed_de
 M3 新增：`round`（四步开奖、抽取单事务、复算）。抽取只能在 `round::draw` 的一个 IMMEDIATE 事务内落库；改动抽取逻辑须同步 `replay`。
 
 M4 新增：`win`（核销/弃奖/作废）、`auditq`、`report`、`backup`、`sys`。恢复/重置前必须先做保护性备份（A3）；`data_reset` 永不清审计；已发布迁移不得改；`round::quota_left` 是名额语义的唯一入口。
+
+M5 新增：`pii`（匿名化/保留期清除，审计不记姓名）、`dbview`（白名单只读）、`legacy`（旧系统迁移，预检必须回滚，禁止半库迁移）、`chaos_tests`（崩溃矩阵）。

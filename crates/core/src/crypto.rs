@@ -102,6 +102,22 @@ fn open(key: &MasterKey, blob: &[u8]) -> Result<Vec<u8>, ()> {
         .map_err(|_| ())
 }
 
+// ---------------------------------------------------------------- 旧系统（v1.4.1）手机号
+
+/// 解密 v1.4.1 备份中的手机号密文（迁移专用，设计 §21.2 / D4）。
+///
+/// 假设格式（PV-49，待用真实备份验证）：口令经 PBKDF2-HMAC-SHA256（10 万次）+ 旧盐派生 32 字节密钥，
+/// 密文为 `nonce(12) || ciphertext || tag(16)`。解密失败 → E5004，调用方标记 key_mismatch。
+pub fn legacy_decrypt_phone(
+    passphrase: &str,
+    salt: &[u8],
+    blob: &[u8],
+) -> Result<String, CoreError> {
+    let mut key = [0u8; KEY_LEN];
+    pbkdf2::pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, 100_000, &mut key);
+    decrypt_phone(&key, blob)
+}
+
 // ---------------------------------------------------------------- 恢复码
 
 /// 生成恢复码（32 个 base32 字符，首次启动强制展示一次）。

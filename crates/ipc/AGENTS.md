@@ -22,3 +22,5 @@ M2 新增：`prep_cmds`（名单/奖项/活动/策略/设置/字典/敏感词/�
 M3 新增：`round_cmds`。新增命令须同步 `src-tauri/src/round.rs`、`main.rs` handler、`ui/src/api/round.ts`。
 
 M4 新增：`ops_cmds`（中奖/审计/备份/运维）。新增命令须同步 `src-tauri/src/ops.rs`、`main.rs` handler、`ui/src/api/ops.ts`；写盘类命令走 `disk_guard`（D2）。
+
+M5 新增：`m5_cmds`（隐私/匿名化/数据浏览/迁移/关于）。新增命令同步 `src-tauri/src/m5.rs`、`main.rs`、`ui/src/api/m5.ts`。
