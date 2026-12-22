@@ -151,6 +151,61 @@ pub fn unwrap_master_key(code: &str, wrapped: &[u8]) -> Result<MasterKey, CoreEr
     plain.try_into().map_err(|_| bad())
 }
 
+// ---------------------------------------------------------------- 备份文件加密（§15.3、backup_create encrypt）
+
+const BACKUP_MAGIC: &[u8; 6] = b"LRSBK1";
+
+/// 判断字节流是否为本系统的加密备份（魔数头）。
+pub fn is_encrypted_backup(data: &[u8]) -> bool {
+    data.starts_with(BACKUP_MAGIC)
+}
+
+/// 用口令加密备份：`"LRSBK1" || salt(16) || nonce(12) || ciphertext || tag(16)`。
+/// 口令区分大小写，经 argon2id（m=19MiB,t=2,p=1）派生密钥；口令本身不落盘、不进日志。
+pub fn seal_backup(passphrase: &str, data: &[u8]) -> Result<Vec<u8>, CoreError> {
+    if passphrase.chars().count() < 8 {
+        return Err(CoreError::with_msg(
+            ErrorCode::InvalidParam,
+            "备份口令至少 8 个字符，请重新设置。",
+        ));
+    }
+    let salt = random_bytes::<SALT_LEN>()?;
+    let key = derive_from_secret(passphrase.as_bytes(), &salt)?;
+    let sealed = seal(&key, data)?;
+    let mut out = Vec::with_capacity(BACKUP_MAGIC.len() + SALT_LEN + sealed.len());
+    out.extend_from_slice(BACKUP_MAGIC);
+    out.extend_from_slice(&salt);
+    out.extend_from_slice(&sealed);
+    Ok(out)
+}
+
+/// 解密备份；口令错误与文件被篡改无法区分，统一给出“口令不正确或文件已损坏”（E5001）。
+pub fn open_backup(passphrase: &str, data: &[u8]) -> Result<Vec<u8>, CoreError> {
+    let bad = || {
+        CoreError::with_msg(
+            ErrorCode::BackupCorrupt,
+            "备份口令不正确，或备份文件已损坏。请核对口令，或更换备份文件后重试。",
+        )
+    };
+    let min = BACKUP_MAGIC.len() + SALT_LEN + NONCE_LEN + TAG_LEN;
+    if data.len() < min || !is_encrypted_backup(data) {
+        return Err(bad());
+    }
+    let (salt, sealed) = data[BACKUP_MAGIC.len()..].split_at(SALT_LEN);
+    let key = derive_from_secret(passphrase.as_bytes(), salt)?;
+    open(&key, sealed).map_err(|_| bad())
+}
+
+fn derive_from_secret(secret: &[u8], salt: &[u8]) -> Result<[u8; KEY_LEN], CoreError> {
+    let params = Params::new(19 * 1024, 2, 1, Some(KEY_LEN))
+        .map_err(|_| CoreError::new(ErrorCode::InvalidParam))?;
+    let mut k = [0u8; KEY_LEN];
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(secret, salt, &mut k)
+        .map_err(|_| CoreError::new(ErrorCode::BackupCorrupt))?;
+    Ok(k)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +242,39 @@ mod tests {
         assert_eq!(
             decrypt_phone(&k, &[1, 2, 3]).unwrap_err().code,
             ErrorCode::DecryptFailed
+        );
+    }
+
+    #[test]
+    fn backup_seal_roundtrip_and_failures() {
+        let data = b"SQLite format 3\0 some bytes".repeat(10);
+        let sealed = seal_backup("S3cret-pass", &data).unwrap();
+        assert!(is_encrypted_backup(&sealed) && !is_encrypted_backup(&data));
+        assert!(!sealed.windows(15).any(|w| w == b"SQLite format 3"));
+        assert_eq!(open_backup("S3cret-pass", &sealed).unwrap(), data);
+        assert_eq!(
+            open_backup("s3cret-pass", &sealed).unwrap_err().code,
+            ErrorCode::BackupCorrupt
+        );
+        let mut t = sealed.clone();
+        let n = t.len() - 1;
+        t[n] ^= 1;
+        assert_eq!(
+            open_backup("S3cret-pass", &t).unwrap_err().code,
+            ErrorCode::BackupCorrupt
+        );
+        assert_eq!(
+            open_backup("S3cret-pass", &[1, 2]).unwrap_err().code,
+            ErrorCode::BackupCorrupt
+        );
+        assert_eq!(
+            seal_backup("short", &data).unwrap_err().code,
+            ErrorCode::InvalidParam
+        );
+        assert_ne!(
+            seal_backup("S3cret-pass", &data).unwrap(),
+            sealed,
+            "每次使用新盐/nonce"
         );
     }
 

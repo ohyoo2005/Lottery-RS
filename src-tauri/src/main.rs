@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod keystore;
+mod ops;
 mod prep;
 mod round;
 
@@ -82,12 +83,27 @@ fn main() {
                 .unwrap_or_else(|_| fatal("无法确定数据目录，请检查系统用户目录权限。"));
             std::fs::create_dir_all(&dir)
                 .unwrap_or_else(|_| fatal("无法创建数据目录，请检查磁盘空间与权限。"));
-            // 迁移失败必须阻断启动（红线 T5 / E6002）
-            let conn = lottery_repo::open_and_migrate(&dir.join("lottery.db"))
-                .unwrap_or_else(|e| fatal(&e.to_string()));
+            // 迁移失败必须阻断启动（红线 T5 / E6002）；库损坏则隔离并从最近备份自愈（D1）
+            let backup_dir = dir.join("backups");
+            let (conn, note) = lottery_repo::sys::open_with_recovery(
+                &dir.join("lottery.db"),
+                &backup_dir,
+                now_ms(),
+            )
+            .unwrap_or_else(|e| fatal(&e.to_string()));
             let state = AppState::new(conn);
+            if let Ok(mut d) = state.backup_dir.lock() {
+                *d = Some(backup_dir);
+            }
+            if let Ok(mut n) = state.recover_note.lock() {
+                *n = note;
+            }
             boot::boot(&state, &keystore::OsKeyStore, now_ms())
                 .unwrap_or_else(|e| fatal(&e.to_string()));
+            // 启动自动备份 / 每日首次运行备份；失败不阻断启动，登录后由健康检查提示（D10）
+            if let Err(e) = lottery_ipc::ops_cmds::auto_backup_on_start(&state, now_ms()) {
+                eprintln!("自动备份失败：{e}");
+            }
             app.manage(state);
             Ok(())
         })
@@ -100,6 +116,27 @@ fn main() {
             auth_logout,
             auth_me,
             auth_change_password,
+            ops::win_search,
+            ops::record_page,
+            ops::record_stats,
+            ops::win_claim,
+            ops::win_forfeit,
+            ops::win_void,
+            ops::win_export_ledger,
+            ops::fairness_report,
+            ops::audit_page,
+            ops::audit_actions,
+            ops::audit_export,
+            ops::audit_verify_chain,
+            ops::backup_create,
+            ops::backup_list,
+            ops::backup_verify,
+            ops::backup_restore,
+            ops::backup_prune,
+            ops::data_reset,
+            ops::sys_info,
+            ops::sys_health,
+            ops::sys_recover_note,
             round::round_list,
             round::round_get,
             round::round_upsert,

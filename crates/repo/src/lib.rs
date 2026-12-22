@@ -6,7 +6,9 @@
 
 pub mod activity;
 pub mod audit;
+pub mod auditq;
 pub mod auth;
+pub mod backup;
 pub mod common;
 pub mod db;
 pub mod error;
@@ -14,12 +16,15 @@ pub mod keys;
 pub mod migrate;
 pub mod participant;
 pub mod prize;
+pub mod report;
 pub mod round;
 pub mod rule;
 pub mod seed;
 pub mod seed_defaults;
 pub mod setting;
 pub mod support;
+pub mod sys;
+pub mod win;
 
 pub use db::{apply_pragmas, open_in_memory, open_path};
 pub use error::{Error, Result};

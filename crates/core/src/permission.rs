@@ -80,6 +80,7 @@ pub const NON_INHERITABLE: &[&str] = &[
     "strategy:fixed",
     "system:reset",
     "backup:clear",
+    "backup:restore",
 ];
 
 /// 页面级权限 → 其涵盖的按钮级权限。
@@ -103,7 +104,7 @@ const INHERITS: &[(&str, &[&str])] = &[
         &["user:create", "user:edit", "user:delete", "user:reset"],
     ),
     ("role:manage", &["role:view"]),
-    ("backup:manage", &["backup:export", "backup:restore"]),
+    ("backup:manage", &["backup:export"]),
     ("dict:manage", &["dict:edit"]),
     ("sensitive:manage", &["sensitive:edit"]),
     ("system:setting", &["setting:edit"]),
@@ -320,7 +321,8 @@ mod tests {
                 .iter()
                 .filter(|p| p.starts_with("backup:"))
                 .count(),
-            3
+            2,
+            "backup:manage 只涵盖 manage+export，恢复需显式授予"
         );
         assert!(effective_permissions::<&str>(&[]).is_empty());
     }

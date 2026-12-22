@@ -360,6 +360,22 @@ fn remaining(tx: &Transaction<'_>, ap_id: i64) -> R<i64> {
     .map_err(dberr)
 }
 
+/// 本轮还能抽多少个：普通轮 = 奖项剩余名额；补抽轮 = 剩余名额 + 已弃奖名额（弃奖仍占名额，PV-05，由补抽轮“接手”）。
+pub(crate) fn quota_left(tx: &Transaction<'_>, ap_id: i64, kind: i64) -> R<i64> {
+    let base = remaining(tx, ap_id)?;
+    if kind != KIND_REDRAW {
+        return Ok(base);
+    }
+    let forfeited: i64 = tx
+        .query_row(
+            "SELECT COUNT(*) FROM win_record WHERE ap_id=?1 AND claim_status=2",
+            params![ap_id],
+            |x| x.get(0),
+        )
+        .map_err(dberr)?;
+    Ok(base + forfeited)
+}
+
 fn activity_status(tx: &Transaction<'_>, id: i64) -> R<i64> {
     tx.query_row(
         "SELECT status FROM activity WHERE id=?1",
@@ -526,7 +542,7 @@ pub fn freeze(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Fre
     let r = load(&tx, id)?;
     next_round_status(r.status, RoundAction::Freeze)?;
     require_active(&tx, r.activity_id)?;
-    if remaining(&tx, r.ap_id)? < r.batch {
+    if quota_left(&tx, r.ap_id, r.kind)? < r.batch {
         return Err(CoreError::new(ErrorCode::QuotaFull));
     }
     // 池 = 活动名单池 ∩ 正常状态人员，剔除对该奖项的“禁止中此奖”（活动级与全局级）
@@ -762,7 +778,7 @@ pub fn draw(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<DrawO
     let r = load(&tx, id)?;
     next_round_status(r.status, RoundAction::Draw)?;
     require_active(&tx, r.activity_id)?;
-    let left = remaining(&tx, r.ap_id)?;
+    let left = quota_left(&tx, r.ap_id, r.kind)?;
     if left <= 0 {
         return Err(CoreError::new(ErrorCode::QuotaFull));
     }
@@ -893,8 +909,8 @@ pub fn draw(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<DrawO
                 |x| x.get(0),
             )
             .map_err(dberr)?,
-        remaining_qty: remaining(&tx, r.ap_id)?,
-        quota_full: remaining(&tx, r.ap_id)? == 0,
+        remaining_qty: quota_left(&tx, r.ap_id, r.kind)?,
+        quota_full: quota_left(&tx, r.ap_id, r.kind)? == 0,
     };
     tx.commit().map_err(dberr)?;
     Ok(out)
@@ -1105,7 +1121,7 @@ pub fn redraw(
             return Err(CoreError::new(ErrorCode::RedrawBroken));
         }
     }
-    let left = remaining(&tx, base.ap_id)?;
+    let left = quota_left(&tx, base.ap_id, KIND_REDRAW)?;
     if left <= 0 {
         return Err(CoreError::with_msg(
             ErrorCode::QuotaFull,

@@ -18,6 +18,10 @@ pub struct AppState {
     pub master_key: Mutex<Option<MasterKey>>,
     /// 启动信息（首次运行初始密码/恢复码、密钥状态），直到操作者确认已保存。
     pub boot: Mutex<crate::boot::BootInfo>,
+    /// 备份目录（由壳层在启动时设置；测试/未设置时备份类命令返回 E1008）。
+    pub backup_dir: Mutex<Option<std::path::PathBuf>>,
+    /// 启动自愈（D1）提示，登录后在运维页展示。
+    pub recover_note: Mutex<Option<lottery_repo::sys::RecoverNote>>,
 }
 
 impl AppState {
@@ -26,6 +30,8 @@ impl AppState {
             db: Mutex::new(conn),
             master_key: Mutex::new(None),
             boot: Mutex::new(crate::boot::BootInfo::default()),
+            backup_dir: Mutex::new(None),
+            recover_note: Mutex::new(None),
         }
     }
 }
