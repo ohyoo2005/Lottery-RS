@@ -239,3 +239,14 @@ export interface HelpArticle {
 export const helpPage = (category?: string, keyword?: string) => c<HelpArticle[]>('help_page', { category, keyword });
 export const helpUpsert = (article: HelpArticle) => c<number>('help_upsert', { article });
 export const helpDelete = (id: number) => c<null>('help_delete', { id });
+
+export interface StyleCfg {
+  preset?: string;
+  background?: string;
+  textColor?: string;
+  accent?: string;
+  title?: string;
+  showSeedHash?: boolean;
+}
+export const activityStyleGet = (id: number) => c<StyleCfg>('activity_style_get', { id });
+export const activityStyleSet = (id: number, style: StyleCfg) => c<null>('activity_style_set', { id, style });

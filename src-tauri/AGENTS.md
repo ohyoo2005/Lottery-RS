@@ -25,3 +25,8 @@
 
 ## M4 新增
 `ops.rs`：运维类命令转发。启动流程用 `sys::open_with_recovery`；`round_confirm` 事务提交后才触发自动备份，失败仅发 `system://degraded`，不得回滚已确认的轮次。
+
+## PV 加固轮新增（2026-12-23）
+- 启用 `tauri-plugin-dialog`（capabilities 含 `dialog:default`）；命令 `save_file`、`pick_folder`。
+- `fatal_dialog`：启动致命错误写 `startup-error.log` 并弹原生框；每 30 分钟线程检查过期自动备份并发 `system://degraded`。
+- 新增转发：`admin.rs`、`ops.rs`（alerts）、`m5.rs`（migrate opts）。真机需验证三平台对话框行为。

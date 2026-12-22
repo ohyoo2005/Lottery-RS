@@ -213,6 +213,10 @@ pub fn participant_import(
     options: ImportOptions,
     now: i64,
 ) -> ApiResponse<ImportDto> {
+    // D2（PV-44）：磁盘将满时拒绝大批量写入，避免写到一半失败
+    if let Err(e) = crate::round_cmds::disk_guard(s) {
+        return ApiResponse::err(&e);
+    }
     write(
         s,
         token,

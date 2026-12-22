@@ -62,6 +62,8 @@ const DEFS: &[Def] = &[
     // 数据策略
     def!("data.recycle_keep_days", Rule::IntRange(1, 365), json!(30)),
     def!("data.auto_backup_on_start", Rule::Bool, json!(true)),
+    // 备份冗余：每次备份后再复制一份到此目录（建议另一块磁盘/U 盘/网络盘），空=不启用
+    def!("data.backup_mirror_dir", Rule::Text(260), json!("")),
 ];
 
 /// 全部合法键与其默认值（按声明顺序）。

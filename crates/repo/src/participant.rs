@@ -328,8 +328,8 @@ pub fn upsert(
         action,
         "participant",
         &id.to_string(),
-        json!({"staffNo": clean.staff_no, "name": clean.name, "phoneChanged": phone_changed,
-               "status": req.status}),
+        // 审计只增不改：不写姓名/工号，匿名化后才不会在审计里残留个人信息（实体 id 已在 target_id）。
+        json!({"phoneChanged": phone_changed, "status": req.status}),
     )?;
     tx.commit().map_err(dberr)?;
     Ok(id)
@@ -473,7 +473,7 @@ pub fn purge(
             "participant",
             "batch",
             json!({"count": staff.len(), "reason": reason.trim(),
-                   "staffNos": staff.iter().take(50).map(|(_, n)| n).collect::<Vec<_>>()}),
+                   "ids": staff.iter().take(50).map(|(i, _)| i).collect::<Vec<_>>()}),
         )?;
     }
     tx.commit().map_err(dberr)?;

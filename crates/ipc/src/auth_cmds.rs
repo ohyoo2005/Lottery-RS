@@ -22,9 +22,23 @@ pub struct AppState {
     pub backup_dir: Mutex<Option<std::path::PathBuf>>,
     /// 启动自愈（D1）提示，登录后在运维页展示。
     pub recover_note: Mutex<Option<lottery_repo::sys::RecoverNote>>,
+    /// 后台降级告警（自动备份失败等）：登录后由前端读取并展示，直到被确认（D10）。
+    pub alerts: Mutex<Vec<String>>,
 }
 
 impl AppState {
+    /// 记录一条降级告警（去重，最多保留 20 条）。
+    pub fn push_alert(&self, msg: &str) {
+        if let Ok(mut a) = self.alerts.lock() {
+            if !a.iter().any(|x| x == msg) {
+                a.push(msg.to_string());
+                if a.len() > 20 {
+                    a.remove(0);
+                }
+            }
+        }
+    }
+
     pub fn new(conn: Connection) -> Self {
         Self {
             db: Mutex::new(conn),
@@ -32,6 +46,7 @@ impl AppState {
             boot: Mutex::new(crate::boot::BootInfo::default()),
             backup_dir: Mutex::new(None),
             recover_note: Mutex::new(None),
+            alerts: Mutex::new(Vec::new()),
         }
     }
 }

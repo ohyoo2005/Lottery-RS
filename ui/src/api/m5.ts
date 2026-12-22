@@ -12,6 +12,7 @@ export interface MigrationReport {
   counts: TableCount[];
   keyMismatch: string[];
   warnings: string[];
+  detected: string[];
   samples: { staffNo: string; name: string; phone: string | null }[];
 }
 export interface About { version: string; exeSha256: string | null }
@@ -25,6 +26,7 @@ export const piiRetentionPurge = (activityId: number, days: number, confirm: str
 export const dbStats = () => c<TableStat[]>('ops_db_stats');
 export const dataBrowse = (table: string, page: number, size: number) =>
   c<Page<unknown[]>>('ops_data_browse', { table, page, size });
-export const migrateFromV1 = (dataBase64: string, passphrase: string | undefined, commit: boolean) =>
-  c<MigrationReport>('migrate_from_v1', { dataBase64, passphrase, commit });
+export interface LegacyOpts { saltB64?: string; iterations?: number }
+export const migrateFromV1 = (dataBase64: string, passphrase: string | undefined, opts: LegacyOpts, commit: boolean) =>
+  c<MigrationReport>('migrate_from_v1', { dataBase64, passphrase, opts, commit });
 export const appAbout = () => call<About>('app_about', {});

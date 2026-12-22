@@ -1,7 +1,7 @@
 //! 个人信息保护（设计文档 §15.4 / PIPL）：隐私声明确认、单人/批量匿名化、归档活动到期清除。
 //!
 //! 匿名化清除姓名/手机号/头像/部门，保留中奖统计；同时把人员置为“禁抽”防止再次入池。
-//! 公平性复算快照（pool_member）保留工号与姓名，否则 member_hash 无法复算（PV-48）。
+//! 名单快照 pool_member 与中奖记录同步匿名化；快照指纹 member_hash（v2）只含 id 与权重，匿名化后仍可复算（PV-48）。
 
 use crate::common::{audit_tx, begin, dberr, Actor, R};
 use lottery_core::activity::ACT_ARCHIVED;
@@ -66,6 +66,12 @@ fn anonymize_ids(tx: &rusqlite::Transaction<'_>, ids: &[i64], now: i64) -> R<usi
         if c > 0 {
             tx.execute(
                 "UPDATE win_record SET name=?1, staff_no=?2, department='' WHERE participant_id=?3",
+                params![format!("已匿名{id}"), format!("ANON-{id}"), id],
+            )
+            .map_err(dberr)?;
+            // PV-48：名单快照同步清除个人信息；member_hash（v2）只含 id 与权重，复算不受影响
+            tx.execute(
+                "UPDATE pool_member SET name=?1, staff_no=?2, department='' WHERE participant_id=?3",
                 params![format!("已匿名{id}"), format!("ANON-{id}"), id],
             )
             .map_err(dberr)?;
@@ -156,7 +162,7 @@ pub fn retention_purge(
     let ids = retention_candidates(conn, activity_id)?;
     let archived_at: i64 = conn
         .query_row(
-            "SELECT updated_at FROM activity WHERE id=?1",
+            "SELECT COALESCE(archived_at, updated_at) FROM activity WHERE id=?1",
             params![activity_id],
             |r| r.get(0),
         )

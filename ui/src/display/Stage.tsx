@@ -20,7 +20,34 @@ interface Props {
 /**
  * 大屏与预览共用的舞台组件（红线 U3）：两个窗口只是挂载位置不同，渲染逻辑与数据结构完全一致。
  */
-export default function Stage({ state, reveal, spinMs, onDone, simple }: Props) {
+/**
+ * D5 自动降级（PV-31）：挂载后用 requestAnimationFrame 实测约 1.5 秒帧率，低于 24fps 就切到“简化动画”，
+ * 保证低配投影电脑上抽奖流程不卡顿。动画只是表演，降级不影响任何结果。
+ */
+function useLowFps(): boolean {
+  const [low, setLow] = useState(false);
+  useEffect(() => {
+    if (typeof requestAnimationFrame === 'undefined') return;
+    let frames = 0;
+    let id = 0;
+    const t0 = performance.now();
+    const loop = (t: number) => {
+      frames += 1;
+      if (t - t0 >= 1500) {
+        setLow((frames * 1000) / (t - t0) < 24);
+        return;
+      }
+      id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return low;
+}
+
+export default function Stage({ state, reveal, spinMs, onDone, simple: simpleProp }: Props) {
+  const lowFps = useLowFps();
+  const simple = simpleProp ?? lowFps;
   const st = useMemo(() => resolveStyle(state.style), [state.style]);
   const [tick, setTick] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'spin'>('idle');

@@ -400,6 +400,58 @@ pub fn auto_backup_on_start(s: &AppState, now: i64) -> R<Option<i64>> {
     Ok(Some(id))
 }
 
+/// 定时检查（壳层每 30 分钟调用）：距上次备份超过 24 小时则做一次“每日自动备份”。
+/// 失败写入降级告警，避免长时间无人察觉（D10）。
+pub fn auto_backup_if_stale(s: &AppState, now: i64) -> R<Option<i64>> {
+    let d = dir(s)?;
+    let mut conn = lock_db(&s.db)?;
+    let stale = backup::latest_at(&conn)?
+        .map(|t| now - t > 24 * 3600 * 1000)
+        .unwrap_or(true);
+    if !stale {
+        return Ok(None);
+    }
+    let r = backup::auto(
+        &mut conn,
+        SYSTEM,
+        &d,
+        backup::KIND_AUTO_DAILY,
+        MIN_FREE_BYTES,
+        now,
+    );
+    match r {
+        Ok(id) => {
+            let _ = backup::prune(&mut conn, SYSTEM, now);
+            Ok(Some(id))
+        }
+        Err(e) => {
+            s.push_alert(&e.msg);
+            Err(e)
+        }
+    }
+}
+
+/// 读取后台降级告警（登录即可）。
+pub fn sys_alerts(s: &AppState, token: &str, now: i64) -> ApiResponse<Vec<String>> {
+    run(|| {
+        let conn = lock_db(&s.db)?;
+        authorize(&conn, token, Access::Session, now)?;
+        Ok(s.alerts.lock().map(|a| a.clone()).unwrap_or_default())
+    })
+}
+
+/// 确认并清除告警（管理员处理后）。
+pub fn sys_alerts_clear(s: &AppState, token: &str, now: i64) -> ApiResponse<()> {
+    run(|| {
+        let conn = lock_db(&s.db)?;
+        authorize(&conn, token, Access::Perm("ops:view"), now)?;
+        if let Ok(mut a) = s.alerts.lock() {
+            a.clear();
+        }
+        Ok(())
+    })
+}
+
 /// 每轮确认后自动备份（在事务外调用，失败只告警，不影响已确认的结果）。
 pub fn auto_backup_after_round(s: &AppState, now: i64) -> R<i64> {
     let d = dir(s)?;

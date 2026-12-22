@@ -71,9 +71,18 @@ pub fn migrate_from_v1(
     token: String,
     data_base64: String,
     passphrase: Option<String>,
+    opts: Option<lottery_repo::legacy::LegacyOpts>,
     commit: bool,
 ) -> ApiResponse<MigrationReport> {
-    m::migrate_from_v1(&state, &token, data_base64, passphrase, commit, now_ms())
+    m::migrate_from_v1(
+        &state,
+        &token,
+        data_base64,
+        passphrase,
+        opts.unwrap_or_default(),
+        commit,
+        now_ms(),
+    )
 }
 
 #[tauri::command]

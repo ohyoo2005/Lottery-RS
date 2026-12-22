@@ -34,6 +34,8 @@ pub struct MigrationReport {
     /// 手机号无法解密的工号清单（D4）
     pub key_mismatch: Vec<String>,
     pub warnings: Vec<String>,
+    /// 探测到的备份内容（表名与行数）
+    pub detected: Vec<String>,
     /// 前 20 行抽样（手机号掩码）
     pub samples: Vec<Value>,
 }
@@ -80,13 +82,25 @@ fn bad(msg: &str) -> CoreError {
     CoreError::with_msg(ErrorCode::BackupCorrupt, msg)
 }
 
+/// 迁移可调参数：真实备份的盐/迭代次数与设计推断不一致时，无需改代码即可在界面里覆盖（PV-49）。
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyOpts {
+    /// 手机号密钥派生盐（base64）；缺省取备份内 `meta.salt` / `salt`。
+    pub salt_b64: Option<String>,
+    /// PBKDF2 迭代次数，缺省 100000。
+    pub iterations: Option<u32>,
+}
+
 /// 迁移入口。`key` 为新系统主密钥（有手机号数据时必需）。
+#[allow(clippy::too_many_arguments)]
 pub fn migrate_from_v1(
     conn: &mut Connection,
     who: Actor<'_>,
     key: Option<&MasterKey>,
     json_bytes: &[u8],
     passphrase: Option<&str>,
+    opts: &LegacyOpts,
     commit: bool,
     now: i64,
 ) -> R<MigrationReport> {
@@ -101,14 +115,56 @@ pub fn migrate_from_v1(
     if parts.is_empty() && prizes.is_empty() && records.is_empty() {
         return Err(bad("备份中没有人员、奖项或中奖记录，请确认文件是否完整。"));
     }
-    let salt = root
-        .get("meta")
-        .and_then(|m| m.get("salt"))
-        .or_else(|| root.get("salt"))
-        .and_then(|x| x.as_str())
-        .and_then(|t| BASE64.decode(t.as_bytes()).ok());
+    let salt = opts
+        .salt_b64
+        .as_deref()
+        .or_else(|| {
+            root.get("meta")
+                .and_then(|m| m.get("salt"))
+                .or_else(|| root.get("salt"))
+                .and_then(|x| x.as_str())
+        })
+        .and_then(|t| BASE64.decode(t.trim().as_bytes()).ok());
+    let iterations = opts.iterations.unwrap_or(100_000);
 
     let mut rep = MigrationReport::default();
+    // 探测报告：列出备份里实际存在的表及行数、未被识别的表，真实备份与预期不符时一眼可见
+    const KNOWN: &[&str] = &[
+        "participants",
+        "prizes",
+        "records",
+        "activities",
+        "users",
+        "roles",
+        "settings",
+        "logs",
+        "dicts",
+        "sensitiveWords",
+        "helpArticles",
+    ];
+    let container = root
+        .get("tables")
+        .and_then(|t| t.as_object())
+        .or_else(|| root.as_object());
+    if let Some(m) = container {
+        for (k, v) in m {
+            if let Some(a) = v.as_array() {
+                let tag = if KNOWN.contains(&k.as_str()) {
+                    ""
+                } else {
+                    "（未识别，已忽略）"
+                };
+                rep.detected.push(format!("{k}：{} 行{tag}", a.len()));
+            }
+        }
+    }
+    if parts
+        .iter()
+        .any(|p| !s(p, &["phone", "phoneEnc"]).is_empty())
+        && salt.is_none()
+    {
+        rep.warnings.push("备份中有加密手机号，但没有找到盐（meta.salt）。请在“高级”里手动填写盐，否则手机号将留空。".into());
+    }
     let tx = begin(conn)?;
 
     // ── 奖项 → 奖项库 + 默认活动绑定
@@ -202,7 +258,9 @@ pub fn migrate_from_v1(
                 salt.as_deref(),
                 BASE64.decode(cipher.as_bytes()),
             ) {
-                (Some(pw), Some(sl), Ok(blob)) => legacy_decrypt_phone(pw, sl, &blob).ok(),
+                (Some(pw), Some(sl), Ok(blob)) => {
+                    legacy_decrypt_phone(pw, sl, iterations, &blob).ok()
+                }
                 _ => None,
             };
             match (plain, key) {

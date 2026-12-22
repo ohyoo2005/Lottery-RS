@@ -42,6 +42,25 @@ pub struct SetReq {
     pub reason: String,
 }
 
+/// 公平性闸门（PV-33）：该活动的该奖项只要有轮次处于冻结/开奖中/待确认，就不允许再改内定/禁奖，
+/// 否则公示的名单池与种子哈希之后会被悄悄改变结果。作废或确认后即可恢复修改。
+fn ensure_no_live_round(tx: &rusqlite::Transaction<'_>, activity_id: i64, prize_id: i64) -> R<()> {
+    let n: i64 = tx
+        .query_row(
+            "SELECT COUNT(*) FROM draw_round r JOIN activity_prize ap ON ap.id=r.ap_id
+             WHERE ap.activity_id=?1 AND ap.prize_id=?2 AND r.status IN (1,2,3)",
+            params![activity_id, prize_id],
+            |r| r.get(0),
+        )
+        .map_err(dberr)?;
+    if n > 0 {
+        return Err(conflict(
+            "该奖项有轮次已冻结或正在开奖，策略已锁定。请先确认或作废该轮次后再修改。",
+        ));
+    }
+    Ok(())
+}
+
 /// 设置规则（幂等：已存在的同类规则不重复）。返回涉及的规则 id。
 pub fn set(conn: &mut Connection, who: Actor<'_>, req: &SetReq, now: i64) -> R<Vec<i64>> {
     let reason = validate_rule(req.rule_type, &req.reason)?;
@@ -90,6 +109,7 @@ pub fn set(conn: &mut Connection, who: Actor<'_>, req: &SetReq, now: i64) -> R<V
         if total_qty.is_none() {
             return Err(conflict("该奖项还没有绑定到此活动，请先在活动中绑定奖项。"));
         }
+        ensure_no_live_round(&tx, a, req.prize_id)?;
     }
     let other = if req.rule_type == RULE_FIXED {
         RULE_BAN
@@ -247,6 +267,7 @@ pub fn remove(
             if !is_editable(st) {
                 return Err(conflict("活动已结束或归档，不能再修改策略。"));
             }
+            ensure_no_live_round(&tx, act, prize)?;
         }
         tx.execute("DELETE FROM staff_prize_rule WHERE id=?1", params![id])
             .map_err(dberr)?;

@@ -10,6 +10,7 @@ import {
   prizePage, ruleList, ruleRemove, ruleSet,
   type Activity, type ActivityDetail, type ActivityPrize, type Participant, type PoolMember, type Prize, type Rule, type StatusAction,
 } from '../api/prep';
+import StyleTab from './StyleTab';
 import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
 
@@ -126,7 +127,8 @@ function ActivityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
         <Tabs items={[
           { key: 'prizes', label: `奖项（${d.prizes.length}）`, children: <PrizesTab d={d} editable={editable} onChange={refresh} /> },
           { key: 'pool', label: `名单池（${d.memberCount}）`, children: <PoolTab d={d} editable={editable} onChange={refresh} /> },
-          { key: 'rules', label: '策略', children: <RulesTab d={d} editable={editable} /> },
+          { key: 'rules', label: '策略', children: <RulesTab d={d} editable={editable && can('activity:edit')} /> },
+          { key: 'style', label: '大屏样式', children: <StyleTab id={d.id} editable={editable && can('activity:edit')} /> },
         ]} />
       )}
     </Drawer>

@@ -51,7 +51,15 @@ fn privacy_flow_and_permissions() {
     // 审计员没有清除个人信息 / 迁移权限
     assert_eq!(code(pii_anonymize(&s, &aud, vec![1], T)), "E1003");
     assert_eq!(
-        code(migrate_from_v1(&s, &aud, String::new(), None, false, T)),
+        code(migrate_from_v1(
+            &s,
+            &aud,
+            String::new(),
+            None,
+            Default::default(),
+            false,
+            T
+        )),
         "E1003"
     );
 }
@@ -83,7 +91,15 @@ fn anonymize_browse_and_migrate_preview_via_admin() {
     );
     // 预检：合法 JSON 不落库
     let j = json!({"participants": [{"name": "甲", "employeeId": "X1"}]}).to_string();
-    let r = migrate_from_v1(&s, &admin, BASE64.encode(j.as_bytes()), None, false, T);
+    let r = migrate_from_v1(
+        &s,
+        &admin,
+        BASE64.encode(j.as_bytes()),
+        None,
+        Default::default(),
+        false,
+        T,
+    );
     assert!(r.is_ok());
     let n: i64 =
         s.db.lock()
@@ -95,4 +111,23 @@ fn anonymize_browse_and_migrate_preview_via_admin() {
             )
             .unwrap();
     assert_eq!(n, 0);
+}
+
+#[test]
+fn about_streams_hash_and_export_writes_file() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("x.bin");
+    std::fs::write(&f, b"abc").unwrap();
+    let v = serde_json::to_value(app_about(Some(&f))).unwrap();
+    assert_eq!(
+        v["data"]["exeSha256"],
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    let out = d.path().join("out.xlsx");
+    assert!(write_export(out.to_str().unwrap(), &BASE64.encode(b"hello")).is_ok());
+    assert_eq!(std::fs::read(&out).unwrap(), b"hello");
+    assert_eq!(
+        code(write_export("/no/such/dir/x", &BASE64.encode(b"1"))),
+        "E1008"
+    );
 }

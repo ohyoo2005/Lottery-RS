@@ -80,7 +80,7 @@ pub fn round_delete(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse
 }
 
 /// D2：磁盘剩余不足 500MB 时阻断抽奖类写操作（备份目录未设置时不检查）。
-fn disk_guard(s: &AppState) -> R<()> {
+pub fn disk_guard(s: &AppState) -> R<()> {
     let d = s
         .backup_dir
         .lock()

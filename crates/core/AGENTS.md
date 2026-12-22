@@ -24,3 +24,10 @@ M3 新增：`draw`（轮次状态机、commit-reveal 哈希、确定性抽取 `p
 M4 新增：`crypto::{seal_backup, open_backup}`（备份文件格式 `LRSBK1`，改格式须升魔数并保持旧版可读）；`backup:restore` 不可继承，改权限表须重跑 `gen_constants`。
 
 M5 新增：`crypto::legacy_decrypt_phone` 仅供迁移使用，禁止用于新数据。
+
+## PV 加固轮新增（2026-12-23）
+- `style`：大屏样式 Schema/预设/对比度校验的唯一权威（`validate`/`resolve`）。
+- `draw::member_hash` 为 pool-v2（`id|weight`，不含工号/姓名），改动即破坏历史复算，须新版本号。
+- `crypto`：`seal_secret/open_secret`（种子封存）、`legacy_decrypt_phone`（PBKDF2，迁移用）。
+- `password`：`Policy`/`validate_with`；`settings` 新增 `data.backup_mirror_dir`、`security.pwd_*`。
+- `gen_constants` 同时输出 `PERMISSION_LABELS`；改权限必须重新生成并提交 `ui/src/gen/`。

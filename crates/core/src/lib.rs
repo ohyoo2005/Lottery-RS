@@ -18,6 +18,7 @@ pub mod roster;
 pub mod sanitize;
 pub mod session;
 pub mod settings;
+pub mod style;
 pub mod xlsx;
 
 pub use error::{CoreError, ErrorCode};

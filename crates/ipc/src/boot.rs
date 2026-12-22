@@ -66,6 +66,7 @@ pub fn boot(state: &AppState, store: &dyn KeyStore, now: i64) -> Result<(), Core
             new_recovery_code,
             keyring_degraded,
         } => {
+            lottery_repo::round::set_seed_key(Some(key));
             *state
                 .master_key
                 .lock()
@@ -115,6 +116,7 @@ pub fn key_recover(state: &AppState, store: &dyn KeyStore, code: &str) -> ApiRes
         let conn = lock_db(&state.db)?;
         let (key, degraded) = recover_with_code(&conn, store, code)?;
         drop(conn);
+        lottery_repo::round::set_seed_key(Some(key));
         *state
             .master_key
             .lock()

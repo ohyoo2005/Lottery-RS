@@ -339,12 +339,13 @@ fn fixed_rule_wins_first_and_is_disclosed() {
 }
 
 #[test]
-fn ban_rule_added_after_freeze_still_blocks() {
+fn strategy_is_locked_after_freeze_but_status_changes_still_exclude() {
     let mut c = db();
     let (a, pz, ap, people) = setup(&mut c, 3, 4);
     let r = mk(&mut c, a, ap, 1, 3);
     to_drawing(&mut c, r);
-    rule::set(
+    // PV-33：冻结后不允许再改内定/禁奖
+    let e = rule::set(
         &mut c,
         WHO,
         &rule::SetReq {
@@ -356,7 +357,11 @@ fn ban_rule_added_after_freeze_still_blocks() {
         },
         1,
     )
-    .unwrap();
+    .unwrap_err();
+    assert_eq!(e.code, ErrorCode::StateConflict);
+    // 但人员被改为禁抽仍会在抽取时剔除（安全优先）
+    c.execute("UPDATE participant SET status=1 WHERE id=?1", [people[0]])
+        .unwrap();
     let out = draw(&mut c, WHO, r, 600).unwrap();
     assert!(out.winners.iter().all(|w| w.participant_id != people[0]));
     let ev = events(&c, r).unwrap();

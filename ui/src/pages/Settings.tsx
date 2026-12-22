@@ -43,6 +43,7 @@ const GROUPS: { scope: string; title: string; fields: Field[] }[] = [
   { scope: 'data', title: '数据策略', fields: [
     { key: 'data.recycle_keep_days', label: '回收站保留天数（提示用）', kind: 'int', min: 1, max: 365, unit: '天' },
     { key: 'data.auto_backup_on_start', label: '启动时自动备份', kind: 'bool' },
+    { key: 'data.backup_mirror_dir', label: '备份冗余目录（每次备份后再复制一份到此处，建议另一块磁盘/U 盘；留空不启用）', kind: 'text', max: 260 },
   ] },
 ];
 
