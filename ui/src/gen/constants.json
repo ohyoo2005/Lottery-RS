@@ -273,7 +273,8 @@
     "export:plain_phone",
     "strategy:fixed",
     "system:reset",
-    "backup:clear"
+    "backup:clear",
+    "backup:restore"
   ],
   "limits": {
     "max_import_rows": 20000,

@@ -20,3 +20,5 @@ M2 新增：`roster`（名单校验/敏感词/头像）、`xlsx`（Excel 读写�
 目标行覆盖 ≥ 85%（NFR-08）。状态机迁移表全路径、重复中奖策略矩阵、权重展开必须覆盖；公平性统计测试（χ²）进 CI（设计文档 §19.2）。
 
 M3 新增：`draw`（轮次状态机、commit-reveal 哈希、确定性抽取 `pick`、领奖码）。抽取算法变更必须升 `ALGO_VER`，否则历史轮次无法复算。
+
+M4 新增：`crypto::{seal_backup, open_backup}`（备份文件格式 `LRSBK1`，改格式须升魔数并保持旧版可读）；`backup:restore` 不可继承，改权限表须重跑 `gen_constants`。

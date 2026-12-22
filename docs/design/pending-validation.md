@@ -42,6 +42,16 @@
 | PV-34 | 候选人数少于本批人数时一律报 E4003（不做“能抽几个抽几个”）；每批自动裁剪为奖项剩余名额；补抽轮批量取 min(请求, 剩余名额) 且重复策略继承原轮 | `repo::round` | §9.2 | 待验证 |
 | PV-35 | 种子明文存于 `draw_round.seed`（本机 SQLite，未加密）；DTO 不含种子，轮次进入待确认后才通过 `fairness_verify` 公开。是否需用主密钥加密种子请评审 | `repo::round::freeze` | 红线 F1/T3 | 待验证 |
 | PV-36 | 卡方检验目前在 core 单元测试内（单抽 20000 次/100 人池、批量入选 10000 次/50 人池，α=0.001），尚未接入 CI 的独立统计任务；`draw_event_list` 需 `record:view`，`fairness_verify` 仅需登录态 | `core::draw::tests` | §19.2 | 待验证 |
+| PV-37 | `backup:restore` 设为不可继承（最小权限），不再由 `backup:manage` 继承；与设计继承表不一致，操作员默认无恢复权限 | `core::permission` | 用户指示（最小权限） | 待验证 |
+| PV-38 | 弃奖名额语义：已弃奖记录仍占用名额；补抽轮（kind=1）可接管弃奖名额（`quota_left = 剩余 + 弃奖数`），普通轮仍按剩余 | `repo::round::quota_left` | PV-05 | 待验证 |
+| PV-39 | 弃奖使用权限 `record:forfeit`（设计写作 claim+void）；作废可作用于待领/已领/已弃，并释放名额 | `ipc::ops_cmds`、`repo::win` | §10 | 待验证 |
+| PV-40 | `data_reset` 的 `logs` 范围被拒绝（E5006，审计只增，A1）；`all` = 业务数据+名单库+奖项库，审计日志始终保留；重置前强制自动备份（A3） | `repo::sys::data_reset` | A1/A3 | 待验证 |
+| PV-41 | D1 自动恢复仅从未加密备份按文件名时间戳选最新有效者；迁移失败/库版本更新（E6002/E5002）不自愈直接阻断启动；无备份报 E5005；只读安全模式未实现 | `repo::sys::open_with_recovery` | D1 | 待验证 |
+| PV-42 | 恢复用 SQLite Backup API 覆盖当前库：用户/会话/主密钥包裹随备份回退，恢复后前端须重新登录；默认同机恢复假设（跨机需同一密钥环） | `repo::backup::restore` | §11 | 待真机验证 |
+| PV-43 | 备份目录固定为 `<app_data_dir>/backups`；外部路径（U 盘）以文本输入，无原生文件对话框（同 PV-22） | `ipc::ops_cmds`、`ui/pages/Ops.tsx` | NFR-05 | 待验证 |
+| PV-44 | D12 时钟检查仅为健康检查项（与最新审计时间比较，容差 5 分钟），无单调计数器；D2 磁盘守卫目前只用于冻结/抽取/备份，未覆盖导入等写入 | `repo::sys::health`、`ipc::round_cmds` | D2/D12 | 待验证 |
+| PV-45 | 轮后自动备份在 Tauri 壳事务外执行，失败发 `system://degraded`（前端尚未全局订阅展示，仅健康检查可见）；启动/每日备份失败仅 eprintln（PV-30 已解决） | `src-tauri/src/round.rs`、`main.rs` | D10 | 待验证 |
+| PV-46 | 公平性报告 HTML、台账 xlsx、审计导出（≤5 万行）、扫码枪录入、备份/恢复/重置交互均未在真机点测；Windows/macOS 密钥环、混沌演练 D1–D12（§19.7）、kill -9 崩溃矩阵、性能未跑；PIPL 功能（隐私告知/留存清理/匿名化）、`ops_data_browse`/`ops_db_stats`、帮助页构建哈希未做；D11 恢复向导仍为提示条（未做弹窗向导） | 全局 | §19.7、§21 | 待验证 |
 
 ## 已决事项（留档）
 

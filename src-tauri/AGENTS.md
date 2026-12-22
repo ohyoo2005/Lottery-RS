@@ -22,3 +22,6 @@
 
 ## M3 新增
 `round.rs`：轮次命令转发、事件广播（仅在事务成功后）、`window_open`。大屏窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。
+
+## M4 新增
+`ops.rs`：运维类命令转发。启动流程用 `sys::open_with_recovery`；`round_confirm` 事务提交后才触发自动备份，失败仅发 `system://degraded`，不得回滚已确认的轮次。

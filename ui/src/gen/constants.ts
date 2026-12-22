@@ -112,6 +112,7 @@ export const NON_INHERITABLE_PERMISSIONS = [
   "strategy:fixed",
   "system:reset",
   "backup:clear",
+  "backup:restore",
 ] as const;
 
 export const LIMITS = {

@@ -123,3 +123,16 @@
 **新增待验证项**：PV-28…PV-36。
 
 **未验证**：真实 Tauri 窗口（大屏/多窗口事件/动画）未点测；CI 未实跑。
+
+## 2026-12-22 · M4 备份与数据资产
+
+**已完成**
+- core：`crypto` 增加备份封装 `seal_backup/open_backup`（`LRSBK1`+argon2id+AES-GCM，口令错/篡改 → E5001）；`permission` 中 `backup:restore` 不可继承。
+- repo：`win`（核销/弃奖/作废/确认码精确查询/统计/台账导出）、`auditq`（筛选/导出/哈希链校验）、`report`（公平性报告 HTML）、`backup`（创建/校验/恢复含保护性备份与回滚/保留策略/自动备份重试）、`sys`（健康检查、数据重置、D1 启动恢复、写入守卫）；`round::quota_left` 统一名额语义。
+- ipc：`ops_cmds` 全套命令与权限守卫；`round_cmds` 加磁盘守卫（D2）；`AppState` 增加备份目录与恢复说明。
+- src-tauri：`ops.rs` 转发；启动走 `open_with_recovery` + 启动自动备份；`round_confirm` 后自动备份（失败发 `system://degraded`）。
+- ui：中奖核验、审计日志、运维与备份 3 页。
+
+**自检（本地）**：见 PR 描述中的验证结果。
+**新增待验证项**：PV-37…PV-46（PV-30 已解决）。
+**未验证**：真机点测、混沌演练、跨平台密钥环、CI 实跑。

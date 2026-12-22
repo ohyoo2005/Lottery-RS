@@ -79,7 +79,23 @@ pub fn round_delete(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse
     write(s, token, CONTROL, now, |c, a| rd::delete(c, a, id, now))
 }
 
+/// D2：磁盘剩余不足 500MB 时阻断抽奖类写操作（备份目录未设置时不检查）。
+fn disk_guard(s: &AppState) -> R<()> {
+    let d = s
+        .backup_dir
+        .lock()
+        .map_err(|_| CoreError::new(ErrorCode::WindowFailed))?
+        .clone();
+    match d {
+        Some(d) => lottery_repo::sys::write_guard(&d),
+        None => Ok(()),
+    }
+}
+
 pub fn round_freeze(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse<FreezeResult> {
+    if let Err(e) = disk_guard(s) {
+        return ApiResponse::err(&e);
+    }
     write(s, token, DRAW, now, |c, a| rd::freeze(c, a, id, now))
 }
 
@@ -92,6 +108,9 @@ pub fn round_start(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse<
 }
 
 pub fn round_draw(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse<DrawOutcome> {
+    if let Err(e) = disk_guard(s) {
+        return ApiResponse::err(&e);
+    }
     write(s, token, DRAW, now, |c, a| rd::draw(c, a, id, now))
 }
 

@@ -31,3 +31,6 @@
 
 ## M3 新增
 `display/Stage.tsx` 是大屏与预览**唯一**的舞台组件（红线 U3，有源码级测试）；动画禁止 `Math.random`。`pages/Display.tsx` 为大屏窗口页，数据来自 `display://cfg` 事件。
+
+## M4 新增
+`pages/{Records,Audit,Ops}.tsx` + `api/ops.ts`。恢复成功后必须重新登录（会话随备份回退）；危险操作（恢复/重置）一律要求键入确认词且文案含下一步。

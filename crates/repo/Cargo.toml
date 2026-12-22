@@ -9,15 +9,18 @@ license.workspace = true
 [dependencies]
 data-encoding = "2.11.1"
 getrandom = "0.3.4"
+fs2 = "0.4.3"
 hex = "0.4.3"
 lottery-core = { path = "../core" }
 rusqlite.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+sha2 = "0.10.9"
 thiserror.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+tempfile = "3"
 calamine = "0.30.1"

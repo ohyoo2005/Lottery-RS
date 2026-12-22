@@ -45,7 +45,6 @@ simple!(round_delete, round_delete);
 simple!(round_unfreeze, round_unfreeze);
 simple!(round_start, round_start);
 simple!(round_finish, round_finish);
-simple!(round_confirm, round_confirm);
 
 #[tauri::command]
 pub fn round_list(
@@ -223,4 +222,25 @@ pub fn window_open(
             lottery_core::ErrorCode::WindowFailed,
         )),
     }
+}
+
+/// 确认有效：事务提交后再做轮后自动备份（§11.5）；备份失败只广播 `system://degraded`，不影响已确认的结果（D10）。
+#[tauri::command]
+pub fn round_confirm(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    token: String,
+    id: i64,
+) -> ApiResponse<()> {
+    let res = r::round_confirm(&state, &token, id, now_ms());
+    if res.is_ok() {
+        emit_state(&app, &state, &token, id);
+        if let Err(e) = lottery_ipc::ops_cmds::auto_backup_after_round(&state, now_ms()) {
+            let _ = app.emit(
+                "system://degraded",
+                json!({"level": "error", "kind": "backup_failed", "msg": e.msg}),
+            );
+        }
+    }
+    res
 }
