@@ -354,10 +354,28 @@ fn style_config_validation() {
     let mut c = db();
     let (a, _, _) = activity_with_prize(&mut c, 1);
     assert_eq!(style_get(&c, a).unwrap(), json!({}));
-    style_set(&mut c, WHO, a, &json!({"theme": {"primary": "#f00"}}), 1).unwrap();
-    assert_eq!(style_get(&c, a).unwrap()["theme"]["primary"], "#f00");
+    style_set(
+        &mut c,
+        WHO,
+        a,
+        &json!({"preset": "tech", "accent": "#ff0000"}),
+        1,
+    )
+    .unwrap();
+    assert_eq!(style_get(&c, a).unwrap()["accent"], "#ff0000");
+    // 字段级 Schema：未知字段 / 非法颜色 / 对比度不足都拒绝（PV-21/29）
+    assert!(style_set(&mut c, WHO, a, &json!({"theme": 1}), 2).is_err());
+    assert!(style_set(&mut c, WHO, a, &json!({"accent": "red"}), 2).is_err());
+    assert!(style_set(
+        &mut c,
+        WHO,
+        a,
+        &json!({"background": "#111111", "textColor": "#161616"}),
+        2
+    )
+    .is_err());
     assert!(style_set(&mut c, WHO, a, &json!([1, 2]), 2).is_err());
-    assert!(style_set(&mut c, WHO, a, &json!({"big": "x".repeat(70_000)}), 2).is_err());
+    assert!(style_set(&mut c, WHO, a, &json!({"title": "x".repeat(70_000)}), 2).is_err());
     let mut deep = json!(1);
     for _ in 0..10 {
         deep = json!({ "n": deep });

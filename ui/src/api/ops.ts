@@ -127,3 +127,8 @@ export const dataReset = (scope: 'business' | 'all', confirmText: string, reason
 export const sysInfo = () => c<SysInfo>('sys_info');
 export const sysHealth = () => c<Check[]>('sys_health');
 export const sysRecoverNote = () => c<RecoverNote | null>('sys_recover_note');
+
+export const sysAlerts = () => c<string[]>('sys_alerts');
+export const sysAlertsClear = () => c<null>('sys_alerts_clear');
+/** 系统“选择目录”对话框；取消返回 null。 */
+export const pickFolder = () => call<string | null>('pick_folder', {});

@@ -118,14 +118,16 @@ pub struct Member {
     pub weight: i64,
 }
 
-/// `member_hash = SHA256(逐行 "id|staff_no|weight\n"，按 participant_id 升序)`，十六进制。
+/// `member_hash = SHA256("pool-v2\n" ‖ 逐行 "id|weight\n"，按 participant_id 升序)`，十六进制。
+///
+/// v2 起不再把工号等个人信息纳入哈希（PV-48）：匿名化清除姓名/工号后仍可复算名单指纹。
 pub fn member_hash(members: &[Member]) -> String {
     let mut sorted: Vec<&Member> = members.iter().collect();
     sorted.sort_by_key(|m| m.participant_id);
     let mut h = Sha256::new();
-    h.update(b"pool-v1\n");
+    h.update(b"pool-v2\n");
     for m in sorted {
-        h.update(format!("{}|{}|{}\n", m.participant_id, m.staff_no, m.weight).as_bytes());
+        h.update(format!("{}|{}\n", m.participant_id, m.weight).as_bytes());
     }
     hex::encode(h.finalize())
 }
@@ -323,6 +325,13 @@ mod tests {
         assert_eq!(
             member_hash(&[a.clone(), b.clone()]),
             member_hash(&[b.clone(), a.clone()])
+        );
+        // v2：工号不参与哈希（匿名化后仍可复算）
+        let mut a2 = a.clone();
+        a2.staff_no = "ANON-1".into();
+        assert_eq!(
+            member_hash(&[a.clone(), b.clone()]),
+            member_hash(&[a2, b.clone()])
         );
         let mut b2 = b.clone();
         b2.weight = 3;

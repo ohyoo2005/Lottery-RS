@@ -114,7 +114,9 @@ export default function OpsPage() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      {note && <Alert type="warning" showIcon message={`数据库已从 ${dayjs(note.backupCreatedAt).format('YYYY-MM-DD HH:mm')} 的备份自动恢复`} description={`损坏文件已隔离为 ${note.quarantined}。该备份之后的数据可能缺失，请人工核对。`} />}
+      {note && (note.restoredFrom
+        ? <Alert type="warning" showIcon message={`数据库已从 ${dayjs(note.backupCreatedAt).format('YYYY-MM-DD HH:mm')} 的备份自动恢复`} description={`损坏文件已隔离为 ${note.quarantined}。该备份之后的数据可能缺失，请人工核对。`} />
+        : <Alert type="error" showIcon message="数据库损坏且没有可用备份：当前使用的是全新的空数据库" description={`损坏文件已隔离保留为 ${note.quarantined}，请勿删除并联系维护人员尝试恢复。现在可以重新导入名单继续使用；若有旧备份，可在下方“备份列表”恢复。`} />)}
       <Card size="small" title="健康检查" extra={<Button size="small" onClick={() => void load()}>重新检查</Button>}>
         <Space wrap size={[16, 8]}>
           {health.map((h) => <Tag key={h.key} color={LAMP[h.level]} title={h.detail}>{h.label}：{h.detail}</Tag>)}
@@ -135,6 +137,7 @@ export default function OpsPage() {
             <Switch checked={enc} onChange={setEnc} checkedChildren="加密" unCheckedChildren="不加密" />
             {enc && <Input.Password style={{ width: 200 }} placeholder="备份口令（至少 8 位，务必牢记）" value={pass} onChange={(e) => setPass(e.target.value)} />}
             <Input style={{ width: 260 }} placeholder="备份到其他目录/U 盘（可空，默认本机备份目录）" value={target} onChange={(e) => setTarget(e.target.value)} />
+            <Button onClick={() => void ops.pickFolder().then((d) => d && setTarget(d)).catch(showError)}>选择目录…</Button>
             <Button type="primary" loading={busy} onClick={() => void run(() => ops.backupCreate(enc, pass || undefined, target || undefined), '备份已创建。')}>立即备份</Button>
           </Space>
         </Card>

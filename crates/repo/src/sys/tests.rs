@@ -249,15 +249,16 @@ fn corrupt_db_is_quarantined_and_restored_from_latest_valid_backup_d1() {
 }
 
 #[test]
-fn corrupt_db_without_any_backup_is_e5005() {
+fn corrupt_db_without_any_backup_degrades_to_fresh_db() {
+    // PV-41：没有可用备份也不拒绝启动——隔离损坏文件，以全新空库继续营业并明确告知
     let d = tempdir().unwrap();
     let db_path = d.path().join("lottery.db");
     std::fs::write(&db_path, b"garbage garbage garbage garbage").unwrap();
-    std::fs::create_dir_all(d.path().join("backups")).unwrap();
-    let e = open_with_recovery(&db_path, &d.path().join("backups"), 1)
-        .err()
-        .unwrap();
-    assert_eq!(e.code, ErrorCode::DbCorrupt);
+    let (c, note) = open_with_recovery(&db_path, &d.path().join("no-such-dir"), 1).unwrap();
+    let note = note.unwrap();
+    assert!(note.restored_from.is_empty());
+    assert!(d.path().join(&note.quarantined).exists());
+    assert_eq!(count(&c, "participant"), 0);
 }
 
 #[test]

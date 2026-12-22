@@ -200,3 +200,13 @@ pub fn sys_recover_note(
 ) -> ApiResponse<Option<RecoverNote>> {
     o::sys_recover_note(&state, &token, now_ms())
 }
+
+#[tauri::command]
+pub fn sys_alerts(state: State<'_, AppState>, token: String) -> ApiResponse<Vec<String>> {
+    o::sys_alerts(&state, &token, now_ms())
+}
+
+#[tauri::command]
+pub fn sys_alerts_clear(state: State<'_, AppState>, token: String) -> ApiResponse<()> {
+    o::sys_alerts_clear(&state, &token, now_ms())
+}

@@ -80,6 +80,16 @@ pub fn mask_phone(phone: &str) -> String {
     format!("{head}{}{tail}", "*".repeat(n - 7))
 }
 
+/// 用主密钥加密一段机密字节（种子等），格式同手机号：`nonce‖密文‖tag`。
+pub fn seal_secret(key: &MasterKey, plain: &[u8]) -> Result<Vec<u8>, CoreError> {
+    seal(key, plain)
+}
+
+/// 解密 `seal_secret` 的产物；失败 → E5004。
+pub fn open_secret(key: &MasterKey, blob: &[u8]) -> Result<Vec<u8>, CoreError> {
+    open(key, blob).map_err(|_| CoreError::new(ErrorCode::DecryptFailed))
+}
+
 fn seal(key: &MasterKey, plain: &[u8]) -> Result<Vec<u8>, CoreError> {
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
     let nonce_bytes = random_bytes::<NONCE_LEN>()?;
@@ -111,10 +121,11 @@ fn open(key: &MasterKey, blob: &[u8]) -> Result<Vec<u8>, ()> {
 pub fn legacy_decrypt_phone(
     passphrase: &str,
     salt: &[u8],
+    iterations: u32,
     blob: &[u8],
 ) -> Result<String, CoreError> {
     let mut key = [0u8; KEY_LEN];
-    pbkdf2::pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, 100_000, &mut key);
+    pbkdf2::pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, iterations.max(1), &mut key);
     decrypt_phone(&key, blob)
 }
 

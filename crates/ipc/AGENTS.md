@@ -24,3 +24,8 @@ M3 新增：`round_cmds`。新增命令须同步 `src-tauri/src/round.rs`、`mai
 M4 新增：`ops_cmds`（中奖/审计/备份/运维）。新增命令须同步 `src-tauri/src/ops.rs`、`main.rs` handler、`ui/src/api/ops.ts`；写盘类命令走 `disk_guard`（D2）。
 
 M5 新增：`m5_cmds`（隐私/匿名化/数据浏览/迁移/关于）。新增命令同步 `src-tauri/src/m5.rs`、`main.rs`、`ui/src/api/m5.ts`。
+
+## PV 加固轮新增（2026-12-23）
+- `admin_cmds`：账号/角色命令（`user:manage/create/edit/reset/delete`、`role:view/manage`），创建/重置只返回一次性初始密码，禁止写日志。
+- `AppState.alerts` + `push_alert`；`ops_cmds::auto_backup_if_stale`、`sys_alerts`、`sys_alerts_clear`。
+- `m5_cmds`：`write_export`（私有权限）、`app_about` 流式 SHA-256、`migrate_from_v1` 带 `LegacyOpts` 与磁盘守卫；`round_cmds::disk_guard` 为公开函数，导入/迁移同样调用。

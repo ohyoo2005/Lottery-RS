@@ -170,6 +170,37 @@ pub fn health(conn: &Connection, dir: &Path, keyring_degraded: bool, now: i64) -
         ),
         Some(_) => check("backup", "备份新鲜度", "ok", "24 小时内有备份"),
     });
+    // 备份冗余：配置了镜像目录时，最近一份备份必须同时存在于镜像目录
+    let mirror = crate::setting::get_one(conn, "data.backup_mirror_dir")
+        .ok()
+        .and_then(|x| x.as_str().map(|t| t.trim().to_string()))
+        .unwrap_or_default();
+    if !mirror.is_empty() {
+        let last: Option<String> = conn
+            .query_row(
+                "SELECT file_path FROM backup_record WHERE status=1 ORDER BY created_at DESC, id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .ok();
+        v.push(
+            match last
+                .as_deref()
+                .and_then(|p| std::path::Path::new(p).file_name().map(|n| n.to_owned()))
+            {
+                None => check("mirror", "备份冗余", "warn", "已配置镜像目录，但还没有备份"),
+                Some(name) if std::path::Path::new(&mirror).join(&name).exists() => {
+                    check("mirror", "备份冗余", "ok", "最近备份已同步到镜像目录")
+                }
+                Some(_) => check(
+                    "mirror",
+                    "备份冗余",
+                    "warn",
+                    "最近备份未同步到镜像目录，请检查该目录是否可写（U 盘是否在位）",
+                ),
+            },
+        );
+    }
     v.push(match free_space(dir) {
         None => check("disk", "磁盘空间", "warn", "无法读取剩余空间"),
         Some(f) if f < MIN_FREE_BYTES => check(
@@ -268,7 +299,7 @@ pub fn write_guard(dir: &Path) -> R<()> {
 pub struct RecoverNote {
     /// 被隔离的损坏文件名。
     pub quarantined: String,
-    /// 用来恢复的备份文件名。
+    /// 用来恢复的备份文件名；为空表示没有可用备份，已创建全新空库。
     pub restored_from: String,
     pub backup_created_at: i64,
 }
@@ -348,7 +379,8 @@ pub fn open_with_recovery(
         String::new()
     };
     let mut cands: Vec<(i64, PathBuf)> = fs::read_dir(backup_dir)
-        .map_err(|_| CoreError::new(ErrorCode::DbCorrupt))?
+        .into_iter()
+        .flatten()
         .filter_map(|e| e.ok())
         .filter_map(|e| {
             let n = e.file_name().to_string_lossy().to_string();
@@ -377,7 +409,17 @@ pub fn open_with_recovery(
         }
         let _ = fs::remove_file(db);
     }
-    Err(CoreError::new(ErrorCode::DbCorrupt))
+    // 降级可用（PV-41）：没有任何可用备份时不拒绝启动，而是以全新空库继续营业；
+    // 损坏文件已隔离保留（可交专业人员尝试恢复），并通过恢复提示明确告知“当前是新库”。
+    let conn = open_and_migrate(db)?;
+    Ok((
+        conn,
+        Some(RecoverNote {
+            quarantined,
+            restored_from: String::new(),
+            backup_created_at: 0,
+        }),
+    ))
 }
 
 #[cfg(test)]

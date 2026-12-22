@@ -65,7 +65,7 @@ fn retention_requires_archived_and_elapsed_days() {
         ErrorCode::StateConflict
     );
     c.execute(
-        "UPDATE activity SET status=4, updated_at=1000 WHERE id=?1",
+        "UPDATE activity SET status=4, updated_at=1000, archived_at=1000 WHERE id=?1",
         [a],
     )
     .unwrap();

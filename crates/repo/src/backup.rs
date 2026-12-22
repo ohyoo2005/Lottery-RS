@@ -189,7 +189,9 @@ pub fn create(
         n += 1;
     }
     fs::write(&path, &bytes).map_err(io)?;
+    private_perms(&path);
     let sha = sha_hex(&bytes);
+    let mirror = mirror_copy(conn, &path);
     let tx = begin(conn)?;
     tx.execute(
         "INSERT INTO backup_record(created_at, kind, file_path, file_size, sha256, schema_version, is_encrypted, rows_summary, status, remark)
@@ -205,10 +207,42 @@ pub fn create(
         "BACKUP_CREATE",
         "backup",
         &id.to_string(),
-        json!({"kind": kind, "encrypted": enc == 1, "size": bytes.len()}),
+        json!({"kind": kind, "encrypted": enc == 1, "size": bytes.len(), "mirror": mirror}),
     )?;
     tx.commit().map_err(dberr)?;
     Ok(id)
+}
+
+/// 备份文件仅当前用户可读写（unix 0600；Windows 沿用数据目录 ACL）。保护用户数据与商业秘密。
+pub fn private_perms(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
+/// 备份冗余：把刚生成的备份再复制一份到镜像目录（设置 `data.backup_mirror_dir`）。
+/// 返回 "off"（未启用）/ "ok" / "failed"；镜像失败不影响主备份，健康检查会提示。
+fn mirror_copy(conn: &Connection, src: &Path) -> &'static str {
+    let dir = crate::setting::get_one(conn, "data.backup_mirror_dir")
+        .ok()
+        .and_then(|v| v.as_str().map(|s| s.trim().to_string()))
+        .unwrap_or_default();
+    if dir.is_empty() {
+        return "off";
+    }
+    let Some(name) = src.file_name() else {
+        return "failed";
+    };
+    let d = Path::new(&dir);
+    if fs::create_dir_all(d).is_err() || fs::copy(src, d.join(name)).is_err() {
+        return "failed";
+    }
+    private_perms(&d.join(name));
+    "ok"
 }
 
 /// 自动备份（D10）：最多重试 3 次；全部失败返回最后一次错误，由调用方强提示。

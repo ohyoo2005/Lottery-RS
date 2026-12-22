@@ -299,3 +299,30 @@ fn prune_keeps_policy_counts() {
     assert_eq!(prune(&mut c, WHO, 6001).unwrap(), 0);
     assert_eq!(latest_at(&c).unwrap(), Some(5000));
 }
+
+#[test]
+fn mirror_copy_makes_redundant_copy_and_health_flags_missing() {
+    let mut c = db();
+    let d = tempdir().unwrap();
+    let m = tempdir().unwrap();
+    crate::setting::set(
+        &mut c,
+        WHO,
+        "data.backup_mirror_dir",
+        &serde_json::json!(m.path().to_string_lossy()),
+        1,
+    )
+    .unwrap();
+    let id = create(&mut c, WHO, d.path(), KIND_MANUAL, None, "", 0, 5).unwrap();
+    let rec = list(&c).unwrap().into_iter().find(|r| r.id == id).unwrap();
+    let name = std::path::Path::new(&rec.file_path)
+        .file_name()
+        .unwrap()
+        .to_owned();
+    assert!(m.path().join(&name).exists(), "镜像目录应有同名副本");
+    let h = crate::sys::health(&c, d.path(), false, 6).unwrap();
+    assert_eq!(h.iter().find(|x| x.key == "mirror").unwrap().level, "ok");
+    std::fs::remove_file(m.path().join(&name)).unwrap();
+    let h = crate::sys::health(&c, d.path(), false, 6).unwrap();
+    assert_eq!(h.iter().find(|x| x.key == "mirror").unwrap().level, "warn");
+}

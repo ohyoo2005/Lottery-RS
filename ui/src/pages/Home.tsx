@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { privacyAccept, privacyStatus } from '../api/m5';
+import { sysAlerts } from '../api/ops';
 import { Alert, Button, Form, Input, Layout, Menu, Modal, Result, Space, Spin, Typography } from 'antd';
 import { authLogin, authLogout, type Me } from '../api/client';
 import { settingGet } from '../api/prep';
@@ -12,6 +13,7 @@ const Dicts = lazy(() => import('./Dicts'));
 const Audit = lazy(() => import('./Audit'));
 const OpsPage = lazy(() => import('./Ops'));
 const Records = lazy(() => import('./Records'));
+const Users = lazy(() => import('./Users'));
 const Migrate = lazy(() => import('./Migrate'));
 const Lottery = lazy(() => import('./Lottery'));
 const Help = lazy(() => import('./Help'));
@@ -42,6 +44,7 @@ const PAGES: Page[] = [
   { key: 'records', label: '中奖核验', perm: 'record:view', render: () => <Records /> },
   { key: 'audit', label: '审计日志', perm: 'log:view', render: () => <Audit /> },
   { key: 'ops', label: '运维与备份', perm: 'ops:view', render: () => <OpsPage /> },
+  { key: 'users', label: '用户与角色', perm: 'user:manage', render: () => <Users /> },
   { key: 'migrate', label: '旧系统迁移', perm: 'migrate:run', render: () => <Migrate /> },
   { key: 'dicts', label: '字典管理', render: () => <Dicts /> },
   { key: 'sensitive', label: '敏感词', perm: 'sensitive:manage', render: () => <Sensitive /> },
@@ -59,6 +62,7 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
   const [degraded, setDegraded] = useState<string | null>(null);
 
   useEffect(() => {
+    sysAlerts().then((a) => a.length > 0 && setDegraded(a.join('；'))).catch(() => undefined);
     privacyStatus().then((t) => setNeedPrivacy(t == null)).catch(() => undefined);
     // D10：后台自动备份失败等降级事件
     const off = listen<{ msg: string }>('system://degraded', (e) => setDegraded(e.payload.msg));

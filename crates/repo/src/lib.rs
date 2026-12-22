@@ -27,6 +27,7 @@ pub mod seed_defaults;
 pub mod setting;
 pub mod support;
 pub mod sys;
+pub mod users;
 pub mod win;
 
 pub use db::{apply_pragmas, open_in_memory, open_path};
@@ -44,6 +45,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 2,
         name: "activity_member",
         sql: include_str!("../migrations/V2__activity_member.sql"),
+    },
+    Migration {
+        version: 3,
+        name: "activity_archived_at",
+        sql: include_str!("../migrations/V3__activity_archived_at.sql"),
     },
 ];
 
@@ -79,6 +85,8 @@ pub fn open_in_memory_migrated(
 
 #[cfg(test)]
 mod chaos_tests;
+#[cfg(test)]
+mod lifecycle_tests;
 #[cfg(test)]
 mod schema_tests;
 #[cfg(test)]

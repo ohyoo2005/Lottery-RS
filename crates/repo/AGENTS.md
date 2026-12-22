@@ -28,3 +28,13 @@ M3 新增：`round`（四步开奖、抽取单事务、复算）。抽取只能�
 M4 新增：`win`（核销/弃奖/作废）、`auditq`、`report`、`backup`、`sys`。恢复/重置前必须先做保护性备份（A3）；`data_reset` 永不清审计；已发布迁移不得改；`round::quota_left` 是名额语义的唯一入口。
 
 M5 新增：`pii`（匿名化/保留期清除，审计不记姓名）、`dbview`（白名单只读）、`legacy`（旧系统迁移，预检必须回滚，禁止半库迁移）、`chaos_tests`（崩溃矩阵）。
+
+## PV 加固轮新增（2026-12-23）
+- 迁移 **V3** 已发布（`activity.archived_at`、`sys_user.pwd_changed_at`），勿改。
+- `users`：账号/角色管理（防越权、最后管理员/自身保护、仅从未活跃账号可删）。
+- `auth`：策略读 `security.pwd_*`，登录时检查密码过期；系统生成密码用 `create_user_unchecked`。
+- `round`：种子封存（`set_seed_key`）；`rule`：存在进行中轮次时内定/禁止规则不可改（E1005）。
+- `sys::open_with_recovery`：无有效备份则建新空库降级；健康检查含“备份冗余”。
+- `backup`：`mirror_copy` 冗余副本、unix 0600；`legacy`：`LegacyOpts` 与 `detected` 探测报告。
+- `pii`：保留期以 `archived_at` 起算，匿名化同时清 `pool_member`；`participant` 审计不记姓名/工号。
+- 测试：`chaos_tests` 含真实 SIGKILL 子进程；`lifecycle_tests` 为全链路闭环（建→抽→领/弃→补抽→归档→清除→复算）。

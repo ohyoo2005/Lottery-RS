@@ -118,9 +118,15 @@ pub fn migrate_from_v1(
     token: &str,
     data_base64: String,
     passphrase: Option<String>,
+    opts: legacy::LegacyOpts,
     commit: bool,
     now: i64,
 ) -> ApiResponse<MigrationReport> {
+    if commit {
+        if let Err(e) = crate::round_cmds::disk_guard(s) {
+            return ApiResponse::err(&e);
+        }
+    }
     run(|| {
         let k = key(s)?;
         let mut conn = lock_db(&s.db)?;
@@ -141,9 +147,32 @@ pub fn migrate_from_v1(
             k.as_ref(),
             &bytes,
             passphrase.as_deref(),
+            &opts,
             commit,
             now,
         )
+    })
+}
+
+/// 把导出内容写到用户在系统“另存为”对话框里选定的路径（PV-22）。
+/// 文件内容可能含个人信息，写入后在 unix 上收紧为仅当前用户可读写。
+pub fn write_export(path: &str, data_base64: &str) -> ApiResponse<()> {
+    run(|| {
+        let bytes = BASE64.decode(data_base64.as_bytes()).map_err(|_| {
+            CoreError::with_msg(
+                ErrorCode::InvalidParam,
+                "文件内容无法读取，请重新导出后重试。",
+            )
+        })?;
+        let p = std::path::Path::new(path);
+        std::fs::write(p, bytes).map_err(|_| {
+            CoreError::with_msg(
+                ErrorCode::IoFailure,
+                "文件保存失败，请换一个位置（确认有写入权限且磁盘未满）后重试。",
+            )
+        })?;
+        lottery_repo::backup::private_perms(p);
+        Ok(())
     })
 }
 
@@ -157,9 +186,21 @@ pub struct AboutDto {
 /// 关于页（§15.5 自校验入口）：版本 + 主程序 sha256。读不到文件时 sha 为 None，不报错。
 pub fn app_about(exe: Option<&std::path::Path>) -> ApiResponse<AboutDto> {
     use sha2::{Digest, Sha256};
-    let sha = exe
-        .and_then(|p| std::fs::read(p).ok())
-        .map(|b| hex::encode(Sha256::digest(b)));
+    use std::io::Read;
+    // 分块流式计算（PV-52）：不把整个可执行文件读入内存
+    let sha = exe.and_then(|p| {
+        let mut f = std::fs::File::open(p).ok()?;
+        let mut h = Sha256::new();
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = f.read(&mut buf).ok()?;
+            if n == 0 {
+                break;
+            }
+            h.update(&buf[..n]);
+        }
+        Some(hex::encode(h.finalize()))
+    });
     run(|| {
         Ok(AboutDto {
             version: env!("CARGO_PKG_VERSION"),

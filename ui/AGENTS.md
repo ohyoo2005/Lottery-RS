@@ -37,3 +37,8 @@
 
 ## M5 新增
 `pages/Migrate.tsx`（先预检后正式迁移）、`api/m5.ts`；`Home.tsx` 含隐私声明闸门与 `system://degraded` 横幅；`Lottery.tsx` 含 D11 恢复向导（不得自动处理未完成轮次）。
+
+## PV 加固轮新增（2026-12-23）
+- 页面：`Users`（账号与角色，用 `PERMISSION_LABELS`）、`StyleTab`（大屏样式）、Migrate 高级项（盐/迭代次数）、Ops 选择目录。
+- `utils/files.downloadBase64` 优先原生另存为，失败回退浏览器下载；`Stage` 帧率低自动简化模式。
+- `Home` 把 `sysAlerts` 并入降级横幅。仍禁止 localStorage 存业务数据、禁止 `Math.random()`。

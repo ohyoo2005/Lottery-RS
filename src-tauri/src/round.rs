@@ -236,6 +236,7 @@ pub fn round_confirm(
     if res.is_ok() {
         emit_state(&app, &state, &token, id);
         if let Err(e) = lottery_ipc::ops_cmds::auto_backup_after_round(&state, now_ms()) {
+            state.push_alert(&e.msg);
             let _ = app.emit(
                 "system://degraded",
                 json!({"level": "error", "kind": "backup_failed", "msg": e.msg}),

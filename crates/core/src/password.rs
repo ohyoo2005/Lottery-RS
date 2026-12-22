@@ -30,6 +30,51 @@ pub fn validate_policy(password: &str) -> Result<(), CoreError> {
     }
 }
 
+/// 可配置密码策略（设置项 security.pwd_*，PV-17）。
+#[derive(Debug, Clone, Copy)]
+pub struct Policy {
+    pub min_len: usize,
+    pub require_upper: bool,
+    pub require_symbol: bool,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            min_len: PWD_MIN_LENGTH,
+            require_upper: false,
+            require_symbol: false,
+        }
+    }
+}
+
+/// 按策略校验：长度 ≥ min_len、同时含字母和数字，可选要求大写字母 / 符号。
+pub fn validate_with(password: &str, p: &Policy) -> Result<(), CoreError> {
+    let min = p.min_len.max(PWD_MIN_LENGTH);
+    let ok = password.chars().count() >= min
+        && password.chars().any(|c| c.is_alphabetic())
+        && password.chars().any(|c| c.is_ascii_digit())
+        && (!p.require_upper || password.chars().any(|c| c.is_uppercase()))
+        && (!p.require_symbol
+            || password
+                .chars()
+                .any(|c| !c.is_alphanumeric() && !c.is_whitespace()));
+    if ok {
+        return Ok(());
+    }
+    let mut need = format!("密码至少 {min} 位，且需同时包含字母和数字");
+    if p.require_upper {
+        need.push_str("、大写字母");
+    }
+    if p.require_symbol {
+        need.push_str("、符号");
+    }
+    Err(CoreError::with_msg(
+        ErrorCode::InvalidParam,
+        format!("{need}，请修改后重新提交。"),
+    ))
+}
+
 const PWD_LETTERS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const PWD_DIGITS: &[u8] = b"23456789";
 
@@ -69,6 +114,24 @@ pub fn verify_password(password: &str, phc: &str) -> bool {
             .verify_password(password.as_bytes(), &parsed)
             .is_ok(),
         Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+
+    #[test]
+    fn configurable_policy() {
+        let p = Policy {
+            min_len: 12,
+            require_upper: true,
+            require_symbol: true,
+        };
+        assert!(validate_with("abcdefgh1234", &p).is_err());
+        assert!(validate_with("Abcdefgh123!", &p).is_ok());
+        assert!(validate_with("Abc1!", &Policy::default()).is_err());
+        assert!(validate_with("Abcdefg1", &Policy::default()).is_ok());
     }
 }
 

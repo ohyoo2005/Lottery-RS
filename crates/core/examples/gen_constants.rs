@@ -93,6 +93,15 @@ fn render_ts(k: &Constants) -> String {
         o.push_str(&format!("  {},\n", json_str(p)));
     }
     o.push_str("] as const;\nexport type Permission = (typeof PERMISSIONS)[number];\n\n");
+    o.push_str("export const PERMISSION_LABELS: Record<string, string> = {\n");
+    for p in k.permissions {
+        o.push_str(&format!(
+            "  {}: {},\n",
+            json_str(p),
+            json_str(lottery_core::permission::permission_label(p))
+        ));
+    }
+    o.push_str("};\n\n");
     o.push_str("export const NON_INHERITABLE_PERMISSIONS = [\n");
     for p in k.non_inheritable_permissions {
         o.push_str(&format!("  {},\n", json_str(p)));

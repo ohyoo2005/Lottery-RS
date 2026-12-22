@@ -298,7 +298,8 @@ pub fn display_state(conn: &Connection, activity_id: i64) -> R<DisplayState> {
         activity_id,
         activity_name: name,
         draw_mode: mode,
-        style: crate::activity::style_get(conn, activity_id)?,
+        // 三层优先级由 Rust 统一解析（PV-29）：大屏拿到的是完整样式
+        style: lottery_core::style::resolve(&crate::activity::style_get(conn, activity_id)?),
         round,
         winners: ws,
     })
@@ -601,7 +602,7 @@ pub fn freeze(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Fre
     }
     tx.execute(
         "UPDATE draw_round SET status=?1, pool_snapshot_id=?2, seed=?3, seed_hash=?4, frozen_at=?5 WHERE id=?6",
-        params![ROUND_FROZEN, snap, seed.to_vec(), sh, now, id],
+        params![ROUND_FROZEN, snap, seal_seed(&seed)?, sh, now, id],
     )
     .map_err(dberr)?;
     push_event(
@@ -755,6 +756,41 @@ fn snapshot_hash(s: &Snapshot) -> String {
     member_hash(&ms)
 }
 
+/// 进程级种子保护密钥（PV-35）：启动/恢复主密钥后由壳层设置。有密钥时种子以 AES-256-GCM 密文落库，
+/// 防止持有数据库文件的人在开奖前读出种子预测结果；无密钥（钥匙串降级）时退化为明文，不阻断业务。
+static SEED_KEY: std::sync::RwLock<Option<lottery_core::crypto::MasterKey>> =
+    std::sync::RwLock::new(None);
+
+pub fn set_seed_key(k: Option<lottery_core::crypto::MasterKey>) {
+    if let Ok(mut g) = SEED_KEY.write() {
+        *g = k;
+    }
+}
+
+fn seed_key() -> Option<lottery_core::crypto::MasterKey> {
+    SEED_KEY.read().ok().and_then(|g| *g)
+}
+
+/// 落库形态：32 字节 = 明文（降级）；其余 = 密文。
+fn seal_seed(seed: &Seed) -> R<Vec<u8>> {
+    match seed_key() {
+        Some(k) => lottery_core::crypto::seal_secret(&k, seed),
+        None => Ok(seed.to_vec()),
+    }
+}
+
+fn open_seed(blob: Vec<u8>) -> R<Seed> {
+    let plain = if blob.len() == 32 {
+        blob
+    } else {
+        let k = seed_key().ok_or_else(|| CoreError::new(ErrorCode::KeyUnavailable))?;
+        lottery_core::crypto::open_secret(&k, &blob)?
+    };
+    plain
+        .try_into()
+        .map_err(|_| CoreError::new(ErrorCode::PoolMismatch))
+}
+
 fn read_seed(tx: &Transaction<'_>, id: i64) -> R<(Seed, String)> {
     let (blob, sh): (Option<Vec<u8>>, Option<String>) = tx
         .query_row(
@@ -766,10 +802,7 @@ fn read_seed(tx: &Transaction<'_>, id: i64) -> R<(Seed, String)> {
     let (Some(blob), Some(sh)) = (blob, sh) else {
         return Err(CoreError::new(ErrorCode::RoundNotFrozen));
     };
-    let seed: Seed = blob
-        .try_into()
-        .map_err(|_| CoreError::new(ErrorCode::PoolMismatch))?;
-    Ok((seed, sh))
+    Ok((open_seed(blob)?, sh))
 }
 
 /// 抽取一批（§11.5 单事务：校验 → 过滤 → 引擎定人 → 落库）。
@@ -1203,7 +1236,7 @@ pub fn verify(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Ver
     };
     if revealed {
         if let (Some(blob), Some(snap)) = (seed_blob, snap) {
-            let seed: Option<Seed> = blob.try_into().ok();
+            let seed: Option<Seed> = open_seed(blob).ok();
             match seed {
                 None => {
                     rep.seed_hash_ok = Some(false);

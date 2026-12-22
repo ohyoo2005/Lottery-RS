@@ -45,14 +45,34 @@ fn sample() -> Vec<u8> {
 fn dry_run_changes_nothing_then_commit_migrates_with_reencrypted_phone() {
     let mut c = db();
     let key = generate_master_key().unwrap();
-    let rep = migrate_from_v1(&mut c, WHO, Some(&key), &sample(), Some(PASS), false, 50).unwrap();
+    let rep = migrate_from_v1(
+        &mut c,
+        WHO,
+        Some(&key),
+        &sample(),
+        Some(PASS),
+        &LegacyOpts::default(),
+        false,
+        50,
+    )
+    .unwrap();
     assert!(!rep.committed);
     let n: i64 = c
         .query_row("SELECT COUNT(*) FROM participant", [], |r| r.get(0))
         .unwrap();
     assert_eq!(n, 0, "预检必须回滚");
 
-    let rep = migrate_from_v1(&mut c, WHO, Some(&key), &sample(), Some(PASS), true, 60).unwrap();
+    let rep = migrate_from_v1(
+        &mut c,
+        WHO,
+        Some(&key),
+        &sample(),
+        Some(PASS),
+        &LegacyOpts::default(),
+        true,
+        60,
+    )
+    .unwrap();
     assert!(rep.committed);
     assert_eq!(rep.key_mismatch, vec!["E002".to_string()]);
     let get = |t: &str| rep.counts.iter().find(|x| x.table == t).unwrap().clone();
@@ -120,7 +140,17 @@ fn dry_run_changes_nothing_then_commit_migrates_with_reencrypted_phone() {
 fn wrong_passphrase_marks_key_mismatch_without_failing() {
     let mut c = db();
     let key = generate_master_key().unwrap();
-    let rep = migrate_from_v1(&mut c, WHO, Some(&key), &sample(), Some("bad"), true, 1).unwrap();
+    let rep = migrate_from_v1(
+        &mut c,
+        WHO,
+        Some(&key),
+        &sample(),
+        Some("bad"),
+        &LegacyOpts::default(),
+        true,
+        1,
+    )
+    .unwrap();
     assert!(rep.key_mismatch.contains(&"E001".to_string()));
     let enc: Option<Vec<u8>> = c
         .query_row(
@@ -135,10 +165,73 @@ fn wrong_passphrase_marks_key_mismatch_without_failing() {
 #[test]
 fn garbage_input_is_rejected_and_nothing_written() {
     let mut c = db();
-    assert!(migrate_from_v1(&mut c, WHO, None, b"not json", None, true, 1).is_err());
-    assert!(migrate_from_v1(&mut c, WHO, None, b"{}", None, true, 1).is_err());
+    assert!(migrate_from_v1(
+        &mut c,
+        WHO,
+        None,
+        b"not json",
+        None,
+        &LegacyOpts::default(),
+        true,
+        1
+    )
+    .is_err());
+    assert!(migrate_from_v1(
+        &mut c,
+        WHO,
+        None,
+        b"{}",
+        None,
+        &LegacyOpts::default(),
+        true,
+        1
+    )
+    .is_err());
     let n: i64 = c
         .query_row("SELECT COUNT(*) FROM activity", [], |r| r.get(0))
         .unwrap();
     assert_eq!(n, 0);
+}
+
+#[test]
+fn opts_override_salt_and_iterations_and_report_detects_tables() {
+    let mut c = db();
+    let key = generate_master_key().unwrap();
+    // 备份里没有 salt：不给 opts 时留空并告警；给了 opts 就能解密
+    let mut v: serde_json::Value = serde_json::from_slice(&sample()).unwrap();
+    v["meta"] = json!({});
+    v["tables"]["weird"] = json!([1, 2]);
+    let bytes = v.to_string().into_bytes();
+    let rep = migrate_from_v1(
+        &mut c,
+        WHO,
+        Some(&key),
+        &bytes,
+        Some(PASS),
+        &LegacyOpts::default(),
+        false,
+        1,
+    )
+    .unwrap();
+    assert!(rep.key_mismatch.contains(&"E001".to_string()));
+    assert!(rep.warnings.iter().any(|w| w.contains("盐")));
+    assert!(rep
+        .detected
+        .iter()
+        .any(|d| d.contains("weird") && d.contains("未识别")));
+    let opts = LegacyOpts {
+        salt_b64: Some(BASE64.encode(SALT)),
+        iterations: Some(100_000),
+    };
+    let rep =
+        migrate_from_v1(&mut c, WHO, Some(&key), &bytes, Some(PASS), &opts, false, 1).unwrap();
+    assert!(!rep.key_mismatch.contains(&"E001".to_string()));
+    // 迭代次数不对 → 解不开（用于排查真实备份参数）
+    let opts = LegacyOpts {
+        salt_b64: Some(BASE64.encode(SALT)),
+        iterations: Some(1000),
+    };
+    let rep =
+        migrate_from_v1(&mut c, WHO, Some(&key), &bytes, Some(PASS), &opts, false, 1).unwrap();
+    assert!(rep.key_mismatch.contains(&"E001".to_string()));
 }

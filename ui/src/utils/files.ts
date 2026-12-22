@@ -22,8 +22,28 @@ export async function fileToBase64(file: File): Promise<string> {
   return bytesToBase64(await file.arrayBuffer());
 }
 
-/** 触发浏览器下载（Windows WebView2 可用；系统“另存为”对话框随 M4 加固，见 PV-22）。 */
+/**
+ * 导出文件：桌面端弹出系统“另存为”对话框并写盘（PV-22）；
+ * 非 Tauri 环境（开发/测试）或原生保存不可用时，降级为浏览器下载，保证导出始终可用。
+ */
 export function downloadBase64(dataBase64: string, mime: string, fileName: string): void {
+  void saveNative(dataBase64, fileName).then((done) => {
+    if (!done) browserDownload(dataBase64, mime, fileName);
+  });
+}
+
+async function saveNative(dataBase64: string, fileName: string): Promise<boolean> {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const r = await invoke<{ ok: boolean; data?: string | null }>('save_file', { fileName, dataBase64 });
+    // ok 且 data 为 null = 用户取消保存，视为已处理（不再触发浏览器下载）
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+function browserDownload(dataBase64: string, mime: string, fileName: string): void {
   const blob = new Blob([base64ToBytes(dataBase64) as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

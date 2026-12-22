@@ -363,7 +363,8 @@ pub fn set_status(
         pool_empty = member_count(&tx, id)? == 0;
     }
     tx.execute(
-        "UPDATE activity SET status=?1, updated_at=?2 WHERE id=?3",
+        "UPDATE activity SET status=?1, updated_at=?2,
+           archived_at=CASE WHEN ?1=4 THEN ?2 ELSE archived_at END WHERE id=?3",
         params![to, now, id],
     )
     .map_err(dberr)?;
@@ -785,8 +786,7 @@ fn depth(v: &Value) -> usize {
     }
 }
 
-/// 保存样式 JSON。M2 只做结构校验（对象、≤64KB、嵌套≤8 层）；
-/// 字段级 Schema 与三层优先级随 M3 样式系统落地（pending-validation PV-21）。
+/// 保存样式 JSON：结构校验（对象、≤64KB、嵌套≤8 层）+ Rust 侧字段级 Schema 与对比度校验（PV-21/29）。
 pub fn style_set(conn: &mut Connection, who: Actor<'_>, id: i64, style: &Value, now: i64) -> R<()> {
     let text = style.to_string();
     if !style.is_object() || text.len() > MAX_STYLE_BYTES || depth(style) > 8 {
@@ -795,6 +795,7 @@ pub fn style_set(conn: &mut Connection, who: Actor<'_>, id: i64, style: &Value, 
             "样式配置格式不正确（需为 JSON 对象，不超过 64KB、8 层嵌套），请检查后重新保存。",
         ));
     }
+    lottery_core::style::validate(style)?;
     let tx = begin(conn)?;
     require_editable(&tx, id)?;
     tx.execute(

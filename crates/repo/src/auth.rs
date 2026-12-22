@@ -8,7 +8,7 @@ use crate::audit::{append, NewAudit};
 use crate::error::Error;
 use lottery_core::constants::SESSION_TTL_MS;
 use lottery_core::password::{
-    generate_initial_password, hash_password, validate_policy, verify_password,
+    generate_initial_password, hash_password, validate_with, verify_password, Policy,
 };
 use lottery_core::session::{
     lock_remaining_ms, minutes_ceil, new_session_token, on_login_failure, token_hash,
@@ -239,6 +239,14 @@ fn login_in_tx(tx: &Transaction<'_>, req: &LoginReq<'_>, now: i64) -> R<R<LoginO
         params![now, u.id],
     )
     .map_err(dberr)?;
+    let expired = password_expired(tx, u.id, now);
+    if expired {
+        tx.execute(
+            "UPDATE sys_user SET must_change_pwd = 1 WHERE id = ?1",
+            params![u.id],
+        )
+        .map_err(dberr)?;
+    }
     let token = issue_session(tx, u.id, req.window_kind, now)?;
     audit(
         tx,
@@ -246,12 +254,13 @@ fn login_in_tx(tx: &Transaction<'_>, req: &LoginReq<'_>, now: i64) -> R<R<LoginO
         Some(u.id),
         &name,
         "LOGIN",
-        json!({"window": req.window_kind}),
+        json!({"window": req.window_kind, "pwdExpired": expired}),
     )?;
-    Ok(Ok(LoginOk {
-        token,
-        ctx: ctx_of(&u, &name, req.window_kind),
-    }))
+    let mut ctx = ctx_of(&u, &name, req.window_kind);
+    if expired {
+        ctx.user.must_change_pwd = true;
+    }
+    Ok(Ok(LoginOk { token, ctx }))
 }
 
 /// 校验会话令牌并返回上下文。过期/不存在/用户停用 → E1002。
@@ -342,7 +351,7 @@ pub fn change_password(
     if !verify_password(old, &current_hash) {
         return Err(CoreError::new(ErrorCode::BadCredentials));
     }
-    validate_policy(new)?;
+    validate_policy(&tx, new)?;
     if old == new {
         return Err(CoreError::with_msg(
             ErrorCode::InvalidParam,
@@ -351,7 +360,7 @@ pub fn change_password(
     }
     let new_hash = hash_password(new)?;
     tx.execute(
-        "UPDATE sys_user SET password_hash = ?1, must_change_pwd = 0, updated_at = ?2 WHERE id = ?3",
+        "UPDATE sys_user SET password_hash = ?1, must_change_pwd = 0, updated_at = ?2, pwd_changed_at = ?2 WHERE id = ?3",
         params![new_hash, now, ctx.user.id],
     )
     .map_err(dberr)?;
@@ -378,6 +387,44 @@ pub fn change_password(
     })
 }
 
+/// 读取当前密码策略（设置项缺省取默认）。
+fn policy(conn: &Connection) -> Policy {
+    let get = |k: &str| crate::setting::get_one(conn, k).ok();
+    Policy {
+        min_len: get("security.pwd_min_length")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(8) as usize,
+        require_upper: get("security.pwd_require_upper")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        require_symbol: get("security.pwd_require_symbol")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+    }
+}
+
+fn validate_policy(conn: &Connection, password: &str) -> R<()> {
+    validate_with(password, &policy(conn))
+}
+
+/// 密码有效期（天，0=不限）已过 → 登录后强制改密。
+fn password_expired(conn: &Connection, user_id: i64, now: i64) -> bool {
+    let days = crate::setting::get_one(conn, "security.pwd_expire_days")
+        .ok()
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+    if days <= 0 {
+        return false;
+    }
+    conn.query_row(
+        "SELECT COALESCE(pwd_changed_at, created_at) FROM sys_user WHERE id=?1",
+        params![user_id],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|t| now - t > days * 86_400_000)
+    .unwrap_or(false)
+}
+
 /// 创建用户（内部使用；对外的 user_create 命令在 M2 接入并加权限守卫）。
 pub fn create_user(
     tx: &Connection,
@@ -388,7 +435,28 @@ pub fn create_user(
     must_change_pwd: bool,
     now: i64,
 ) -> R<i64> {
-    validate_policy(password)?;
+    validate_policy(tx, password)?;
+    create_user_unchecked(
+        tx,
+        username,
+        display_name,
+        password,
+        role_code,
+        must_change_pwd,
+        now,
+    )
+}
+
+/// 同 `create_user`，但不套用可配置密码策略：只用于系统生成的随机初始密码（首登必须改密，改密时才按策略校验）。
+pub(crate) fn create_user_unchecked(
+    tx: &Connection,
+    username: &str,
+    display_name: &str,
+    password: &str,
+    role_code: &str,
+    must_change_pwd: bool,
+    now: i64,
+) -> R<i64> {
     let role_id: i64 = tx
         .query_row(
             "SELECT id FROM role WHERE code = ?1",
@@ -401,8 +469,8 @@ pub fn create_user(
     let hash = hash_password(password)?;
     tx.execute(
         "INSERT INTO sys_user(username, display_name, password_hash, role_id, status,
-                              must_change_pwd, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, ?6)",
+                              must_change_pwd, created_at, updated_at, pwd_changed_at)
+         VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, ?6, ?6)",
         params![
             username,
             display_name,
@@ -468,7 +536,7 @@ pub fn bootstrap_admin(conn: &mut Connection, now: i64) -> R<Option<String>> {
         Some(id) if n == 1 => {
             let pwd = generate_initial_password()?;
             tx.execute(
-                "UPDATE sys_user SET password_hash = ?1, failed_attempts = 0, locked_until = NULL, updated_at = ?2 WHERE id = ?3",
+                "UPDATE sys_user SET password_hash = ?1, failed_attempts = 0, locked_until = NULL, updated_at = ?2, pwd_changed_at = ?2 WHERE id = ?3",
                 params![hash_password(&pwd)?, now, id],
             )
             .map_err(dberr)?;
