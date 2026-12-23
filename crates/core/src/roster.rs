@@ -52,6 +52,23 @@ fn has_control(s: &str) -> bool {
     s.chars().any(|c| c.is_control())
 }
 
+/// 姓名、部门、标题类文字里不允许出现的符号：正常内容用不到，且常见于脚本/语句拼接。
+pub const FORBIDDEN_TEXT_CHARS: &str = "<>;\"`\\{}=";
+
+/// 是否含不允许的符号或控制字符。
+pub fn has_forbidden_chars(s: &str) -> bool {
+    s.chars()
+        .any(|c| c.is_control() || FORBIDDEN_TEXT_CHARS.contains(c))
+}
+
+/// 工号只允许字母、数字、下划线、短横线和点。
+pub fn is_valid_staff_no(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= STAFF_NO_MAX
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
 /// 手机号规范化：去空格/横线，去掉 +86/86 前缀，必须是 1[3-9] 开头的 11 位数字。
 pub fn normalize_phone(raw: &str) -> Result<String, String> {
     let mut s: String = raw
@@ -122,19 +139,25 @@ pub fn validate_row(raw: &RawRow<'_>) -> Result<CleanRow, String> {
     if staff_no.is_empty() {
         return Err("工号不能为空，请补充".into());
     }
-    if staff_no.chars().count() > STAFF_NO_MAX || has_control(staff_no) {
-        return Err(format!("工号过长或含非法字符（≤{STAFF_NO_MAX} 位）"));
+    if !is_valid_staff_no(staff_no) {
+        return Err(format!(
+            "工号只能包含字母、数字、“_ - .”，且不超过 {STAFF_NO_MAX} 位"
+        ));
     }
     let name = raw.name.trim();
     if name.is_empty() {
         return Err("姓名不能为空，请补充".into());
     }
-    if name.chars().count() > NAME_MAX || has_control(name) {
-        return Err(format!("姓名过长或含非法字符（≤{NAME_MAX} 字）"));
+    if name.chars().count() > NAME_MAX || has_forbidden_chars(name) {
+        return Err(format!(
+            "姓名过长或含非法字符（≤{NAME_MAX} 字，不能含 < > ; \" = 等符号）"
+        ));
     }
     let department = raw.department.trim();
-    if department.chars().count() > DEPT_MAX || has_control(department) {
-        return Err(format!("部门过长或含非法字符（≤{DEPT_MAX} 字）"));
+    if department.chars().count() > DEPT_MAX || has_forbidden_chars(department) {
+        return Err(format!(
+            "部门过长或含非法字符（≤{DEPT_MAX} 字，不能含 < > ; \" = 等符号）"
+        ));
     }
     let phone = match raw.phone.trim() {
         "" => None,

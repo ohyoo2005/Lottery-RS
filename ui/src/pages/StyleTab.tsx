@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, ColorPicker, Form, Input, Select, Space, Switch, Typography } from 'antd';
 import { activityStyleGet, activityStyleSet, type StyleCfg } from '../api/prep';
 import { act, showError } from '../utils/useAsync';
+import { cleanText } from '../utils/validators';
 
 const PRESETS = [
   { value: '', label: '（无，用默认）', bg: '#7a0c0c', fg: '#ffe9b0', ac: '#ffc53d' },
@@ -30,7 +31,7 @@ export default function StyleTab({ id, editable }: { id: number; editable: boole
           <Form.Item label="背景色">{color('background', bg)}</Form.Item>
           <Form.Item label="文字色">{color('textColor', fg)}</Form.Item>
           <Form.Item label="强调色">{color('accent', ac)}</Form.Item>
-          <Form.Item label="大屏标题（可空，空则用系统设置）"><Input disabled={!editable} style={{ width: 280 }} maxLength={60} value={s.title ?? ''} onChange={(e) => setS({ ...s, title: e.target.value || undefined })} /></Form.Item>
+          <Form.Item label="大屏标题（可空，空则用系统设置）"><Input disabled={!editable} style={{ width: 280 }} maxLength={60} value={s.title ?? ''} onChange={(e) => setS({ ...s, title: cleanText(e.target.value) || undefined })} /></Form.Item>
           <Form.Item label="大屏显示种子哈希"><Switch disabled={!editable} checked={s.showSeedHash ?? true} onChange={(v) => setS({ ...s, showSeedHash: v })} /></Form.Item>
         </Space>
       </Form>

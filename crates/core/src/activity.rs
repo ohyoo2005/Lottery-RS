@@ -108,8 +108,11 @@ pub fn validate_activity(
     if name.is_empty() {
         return Err(bad("活动名称", "不能为空，请填写后保存"));
     }
-    if name.chars().count() > NAME_MAX || name.chars().any(|c| c.is_control()) {
-        return Err(bad("活动名称", &format!("不能超过 {NAME_MAX} 字")));
+    if name.chars().count() > NAME_MAX || crate::roster::has_forbidden_chars(name) {
+        return Err(bad(
+            "活动名称",
+            &format!("不能超过 {NAME_MAX} 字，且不能含 < > ; \" = 等符号"),
+        ));
     }
     let desc = desc.trim();
     if desc.chars().count() > DESC_MAX {
@@ -129,7 +132,10 @@ pub fn validate_activity(
 /// 奖项字段校验：名称、等级、备注。
 pub fn validate_prize(name: &str, level: i64, remark: &str) -> Result<(String, String), CoreError> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > NAME_MAX || name.chars().any(|c| c.is_control()) {
+    if name.is_empty()
+        || name.chars().count() > NAME_MAX
+        || crate::roster::has_forbidden_chars(name)
+    {
         return Err(bad("奖项名称", &format!("必填且不超过 {NAME_MAX} 字")));
     }
     if !(0..=99).contains(&level) {

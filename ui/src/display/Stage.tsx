@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { DisplayState, Winner } from '../api/round';
 import { resolveStyle } from './style';
+import { stageLayout, winnerSize } from './layout';
+import { StageSound, type SoundConfig } from './sound';
+import { assetUrl, type StageAssets } from '../api/shell';
 
 /** 动画占位字（纯表演，不含任何随机性与真实名单；红线 T1/F2）。 */
 const GLYPHS = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜'.split('');
@@ -15,6 +18,40 @@ interface Props {
   onDone?: () => void;
   /** 低性能降级：关闭花哨动画（D5）。 */
   simple?: boolean;
+  /** 铺满父容器（大屏/现场模式）；否则按宽度缩放的内嵌预览。 */
+  fill?: boolean;
+  /** 背景图、音效与显示开关。 */
+  assets?: StageAssets | null;
+  /** 是否在本舞台出声（内嵌预览不出声）。 */
+  sound?: boolean;
+  muted?: boolean;
+}
+
+export function soundConfig(a: StageAssets | null | undefined, muted: boolean): SoundConfig {
+  return {
+    enabled: !muted && (a?.sfxEnabled ?? true),
+    theme: a?.sfxTheme ?? 'classic',
+    volume: a?.volume ?? 60,
+    musicEnabled: !muted && (a?.musicEnabled ?? false),
+    bgm: assetUrl(a ?? null, 'bgm'),
+    spin: assetUrl(a ?? null, 'sfx_spin'),
+    win: assetUrl(a ?? null, 'sfx_win'),
+  };
+}
+
+function useBox(): [(el: HTMLDivElement | null) => void, { w: number; h: number }] {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!el) return;
+    const read = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, box];
 }
 
 /**
@@ -45,7 +82,7 @@ function useLowFps(): boolean {
   return low;
 }
 
-export default function Stage({ state, reveal, spinMs, onDone, simple: simpleProp }: Props) {
+export default function Stage({ state, reveal, spinMs, onDone, simple: simpleProp, fill = false, assets, sound = false, muted = false }: Props) {
   const lowFps = useLowFps();
   const simple = simpleProp ?? lowFps;
   const st = useMemo(() => resolveStyle(state.style), [state.style]);
@@ -54,13 +91,37 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
   const [shown, setShown] = useState<Winner[]>([]);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
+  const soundRef = useRef<StageSound | null>(null);
+  const [ref, box] = useBox();
+  const l = stageLayout(box.w, box.h, fill);
+  const bgImage = assetUrl(assets ?? null, 'stage_background');
+
+  useEffect(() => {
+    if (!sound) return;
+    const s = new StageSound(soundConfig(assets, muted));
+    soundRef.current = s;
+    s.startMusic();
+    return () => {
+      s.dispose();
+      soundRef.current = null;
+    };
+  }, [sound, assets, muted]);
+
+  // 换轮次后不再展示上一轮的结果
+  useEffect(() => setShown([]), [state.round?.id]);
 
   useEffect(() => {
     if (!reveal || reveal.length === 0) return;
     setPhase('spin');
-    const step = window.setInterval(() => setTick((n) => n + 1), simple ? 200 : 70);
+    soundRef.current?.startSpin();
+    const step = window.setInterval(() => {
+      setTick((n) => n + 1);
+      soundRef.current?.tick();
+    }, simple ? 200 : 90);
     const end = window.setTimeout(() => {
       window.clearInterval(step);
+      soundRef.current?.stopSpin();
+      soundRef.current?.win();
       setPhase('idle');
       setShown(reveal);
       doneRef.current?.();
@@ -68,6 +129,7 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
     return () => {
       window.clearInterval(step);
       window.clearTimeout(end);
+      soundRef.current?.stopSpin();
     };
   }, [reveal, spinMs, simple]);
 
@@ -77,29 +139,46 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
 
   return (
     <div
+      ref={ref}
       data-testid="stage"
       data-mode={state.drawMode}
-      style={{ background: st.background, color: st.textColor, minHeight: 360, padding: 24, borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 16 }}
+      onClick={() => soundRef.current?.unlock()}
+      style={{
+        position: 'relative', overflow: 'hidden', width: '100%', height: fill ? '100%' : l.outerH,
+        backgroundColor: st.background, color: st.textColor, borderRadius: fill ? 0 : 8,
+        backgroundImage: bgImage ? `url("${bgImage}")` : undefined, backgroundSize: 'cover', backgroundPosition: 'center',
+      }}
     >
-      <div style={{ textAlign: 'center', fontSize: 28, fontWeight: 700 }}>{st.title || state.activityName}</div>
-      {round && (
-        <div style={{ textAlign: 'center', fontSize: 18 }}>
-          {round.prizeName} · {round.name}（{round.statusLabel}）· 已抽 {round.drawnCount} / 剩余名额 {round.remainingQty}
-        </div>
-      )}
-      {round?.seedHash && st.showSeedHash && (
-        <div style={{ textAlign: 'center', fontSize: 12, opacity: 0.8, wordBreak: 'break-all' }}>
-          公示：名单池 {round.poolTotal} 人 · seed_hash {round.seedHash}
-        </div>
-      )}
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        {phase === 'spin' ? (
-          <Spinner mode={state.drawMode} tick={tick} accent={st.accent} count={reveal?.length ?? 1} />
-        ) : idleWinners.length > 0 ? (
-          <WinnerList winners={idleWinners} accent={st.accent} />
-        ) : (
-          <div style={{ fontSize: 22, opacity: 0.85 }}>{round ? '准备就绪，等待开奖' : '暂无进行中的轮次'}</div>
+      <div
+        style={{
+          position: 'absolute', top: 0, left: 0, width: l.innerW, height: l.innerH, transform: `scale(${l.scale})`, transformOrigin: 'top left',
+          padding: 32, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16,
+          textShadow: bgImage ? '0 2px 8px rgba(0,0,0,0.7)' : undefined,
+        }}
+      >
+        <div style={{ textAlign: 'center', fontSize: 48, fontWeight: 700 }}>{st.title || state.activityName}</div>
+        {round && (
+          <div style={{ textAlign: 'center', fontSize: 28 }}>
+            {round.prizeName} · {round.name}（{round.statusLabel}）
+            {(assets?.showRemaining ?? true) && ` · 已抽 ${round.drawnCount} / 剩余名额 ${round.remainingQty}`}
+          </div>
         )}
+        {round?.seedHash && st.showSeedHash && (
+          <div style={{ textAlign: 'center', fontSize: 16, opacity: 0.85, wordBreak: 'break-all' }}>
+            公示：名单池 {round.poolTotal} 人 · seed_hash {round.seedHash}
+          </div>
+        )}
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+          {phase === 'spin' ? (
+            <Spinner mode={state.drawMode} tick={tick} accent={st.accent} count={reveal?.length ?? 1} />
+          ) : idleWinners.length > 0 ? (
+            <FitBox>
+              <WinnerList winners={idleWinners} accent={st.accent} showDepartment={assets?.showDepartment ?? true} />
+            </FitBox>
+          ) : (
+            <div style={{ fontSize: 36, opacity: 0.85 }}>{round ? '准备就绪，等待开奖' : '暂无进行中的轮次'}</div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -162,13 +241,34 @@ function Spinner({ mode, tick, accent, count }: { mode: number; tick: number; ac
   );
 }
 
-function WinnerList({ winners, accent }: { winners: Winner[]; accent: string }) {
+/** 内容高过可用区域时整体缩小，保证中奖名单完整可见（姓名长短、人数多少都适用）。 */
+function FitBox({ children }: { children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [k, setK] = useState(1);
+  useLayoutEffect(() => {
+    const o = outer.current;
+    const i = inner.current;
+    // offset/client 尺寸不受 transform 影响，不会来回抖动
+    if (!o || !i || i.offsetHeight === 0) return;
+    const next = Math.min(1, o.clientHeight / i.offsetHeight);
+    setK((prev) => (Math.abs(prev - next) > 0.005 ? next : prev));
+  });
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center' }}>
+    <div ref={outer} style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      <div ref={inner} style={{ width: '100%', flexShrink: 0, transform: `scale(${k})` }}>{children}</div>
+    </div>
+  );
+}
+
+function WinnerList({ winners, accent, showDepartment }: { winners: Winner[]; accent: string; showDepartment: boolean }) {
+  const z = winnerSize(winners.length);
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: winners.length > 40 ? 6 : 16, justifyContent: 'center' }}>
       {winners.map((w) => (
-        <div key={w.id} style={{ border: `2px solid ${accent}`, borderRadius: 10, padding: '10px 18px', textAlign: 'center', minWidth: 140 }}>
-          <div style={{ fontSize: 28, fontWeight: 700, color: accent }}>{w.name}</div>
-          <div style={{ fontSize: 14, opacity: 0.9 }}>{w.department} · {w.staffNo}</div>
+        <div key={w.id} style={{ border: `2px solid ${accent}`, borderRadius: 10, padding: z.pad, textAlign: 'center', minWidth: z.min, background: 'rgba(0,0,0,0.18)' }}>
+          <div style={{ fontSize: z.name, fontWeight: 700, color: accent }}>{w.name}</div>
+          <div style={{ fontSize: z.sub, opacity: 0.9 }}>{showDepartment && w.department ? `${w.department} · ` : ''}{w.staffNo}</div>
         </div>
       ))}
     </div>

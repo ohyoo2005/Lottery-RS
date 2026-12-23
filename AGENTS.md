@@ -58,6 +58,7 @@ cargo test --workspace --exclude lottery-rs
 cargo run -q -p lottery-core --example gen_constants -- --check   # 前端常量与 Rust 源一致
 cargo clippy -p lottery-rs --all-targets -- -D warnings            # Tauri 壳（需 Linux 系统依赖，见 src-tauri/AGENTS.md）
 cd ui && npm run typecheck && npm run lint && npm test && npm run build
+cd ui && npm run e2e                                                # Playwright，需本机 Chrome
 ```
 
 `src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，`default-members` 默认排除，需显式 `-p lottery-rs`；CI 的 `shell`（Linux clippy）与 `desktop`（Windows 编译）任务覆盖它。
@@ -87,3 +88,12 @@ M0–M5 功能已齐，本轮完成 PV 加固与业务闭环（见 `worklog.md`�
 - `ci.yml`：红线 / Rust / Tauri 壳 Linux clippy / 前端（含体积预算与 `npm audit`）/ 质量门禁（core 覆盖率 ≥85%、release 下 `--ignored` 卡方与性能）/ Windows 与 macOS 壳编译。
 - `release.yml`：Windows（NSIS + 绿色 zip）、macOS 通用（dmg + app zip）、Linux（deb/rpm/AppImage/tar.gz）+ `SHA256SUMS.txt`；`v*` 标签生成**草稿** Release。
 - 运行日志 `ipc::runlog`：禁止写错误文案、审计明细、个人信息。
+
+## 11. 实机反馈轮约定（2026-12-24，v0.2.0）
+- **V4**（`media_asset`）随 0.2.0 发布后即冻结；V1–V3 已冻结。
+- 新增输入框必须同时做前端过滤（`ui/src/utils/validators.ts`）与后端复核（`core::roster` 等）。
+- 新增列表必须分页（`utils/pagination.ts`）；新增审计动作须在 `utils/auditLabels.ts` 给中文（有测试拦截）。
+- 新增页面/菜单须补 `ui/e2e/`。
+- 运行日志允许记录**脱敏后的**脚本错误（`ipc::diag::scrub`，PV-63）；仍禁止审计明细与个人信息。
+- 危险操作（如数据重置）后端复核管理员密码。
+- 用户验收用例见 `docs/用户测试报告.md`，测试数据见 `docs/testdata/`。

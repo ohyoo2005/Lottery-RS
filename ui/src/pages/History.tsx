@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Button, Card, Empty, Select, Space, Table, Tag, Timeline, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Select, Space, Table, Tag, Typography } from 'antd';
 import * as rd from '../api/round';
 import { showError } from '../utils/useAsync';
+import { clientPager } from '../utils/pagination';
 
 const EVENT_LABEL: Record<string, string> = {
   freeze: '冻结名单池', unfreeze: '解除冻结', start: '开始', draw: '抽取', finish: '结束抽取',
@@ -52,7 +53,7 @@ export default function History() {
       {round && (
         <>
           <Card size="small" title="中奖名单">
-            <Table<rd.Winner> size="small" rowKey="id" dataSource={winners} pagination={{ pageSize: 10 }}
+            <Table<rd.Winner> size="small" rowKey="id" dataSource={winners} pagination={clientPager('人')}
               columns={[
                 { title: '序号', dataIndex: 'seq', width: 70 },
                 { title: '工号', dataIndex: 'staffNo' },
@@ -62,10 +63,12 @@ export default function History() {
               ]} />
           </Card>
           <Card size="small" title="过程时间线">
-            <Timeline items={events.map((e) => ({
-              key: e.id,
-              children: `${dayjs(e.ts).format('YYYY-MM-DD HH:mm:ss')} · ${e.actor} · ${EVENT_LABEL[e.kind] ?? e.kind}`,
-            }))} />
+            <Table<rd.DrawEvent> size="small" rowKey="id" dataSource={events} pagination={clientPager('条')}
+              columns={[
+                { title: '时间', dataIndex: 'ts', render: (v: number) => dayjs(v).format('YYYY-MM-DD HH:mm:ss') },
+                { title: '操作人', dataIndex: 'actor' },
+                { title: '事件', dataIndex: 'kind', render: (v: string) => EVENT_LABEL[v] ?? v },
+              ]} />
           </Card>
         </>
       )}

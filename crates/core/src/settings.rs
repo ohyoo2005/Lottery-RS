@@ -31,6 +31,8 @@ macro_rules! def {
     };
 }
 
+/// 内置合成音效风格（无自定义音频时使用）。
+const SFX_THEMES: &[&str] = &["classic", "electronic", "drum"];
 const THEMES: &[&str] = &["festive", "business", "dark", "custom"];
 const STYLE_PRESETS: &[&str] = &["classic", "elegant", "lively"];
 
@@ -45,6 +47,12 @@ const DEFS: &[Def] = &[
     def!("display.show_prize_remaining", Rule::Bool, json!(true)),
     def!("display.music_enabled", Rule::Bool, json!(false)),
     def!("display.music_volume", Rule::IntRange(0, 100), json!(60)),
+    def!("display.sfx_enabled", Rule::Bool, json!(true)),
+    def!(
+        "display.sfx_theme",
+        Rule::Enum(SFX_THEMES),
+        json!("classic")
+    ),
     // 抽奖样式预设
     def!("style.preset", Rule::Enum(STYLE_PRESETS), json!("classic")),
     def!("draw.spin_min_secs", Rule::IntRange(2, 10), json!(4)),

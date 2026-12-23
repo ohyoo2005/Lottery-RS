@@ -6,12 +6,16 @@ import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import { bytesToBase64 } from '../utils/files';
 import { compressImage } from '../utils/image';
+import SearchBox from '../components/SearchBox';
+import { serverPager } from '../utils/pagination';
+import { cleanMultiline, cleanText, required } from '../utils/validators';
 import { useEffect } from 'react';
 
 export default function Prizes() {
   const [keyword, setKeyword] = useState<string>();
-  const { data, loading, page, size, setPage, setSize, reload } = usePagedList(
+  const list = usePagedList(
     (k: string | undefined, p, s) => prizePage(k, undefined, p, s), keyword);
+  const { data, loading, setPage, reload } = list;
   const [editing, setEditing] = useState<Prize | 'new' | null>(null);
 
   const cols: ColumnsType<Prize> = [
@@ -37,11 +41,11 @@ export default function Prizes() {
   return (
     <div>
       <Space style={{ marginBottom: 12 }}>
-        <Input.Search allowClear placeholder="奖项名称" style={{ width: 220 }} onSearch={(v) => { setPage(1); setKeyword(v || undefined); }} />
+        <SearchBox placeholder="奖项名称" onSearch={(v) => { setPage(1); setKeyword(v); }} />
         {can('prize:create') && <Button type="primary" onClick={() => setEditing('new')}>新增奖项</Button>}
       </Space>
       <Table<Prize> rowKey="id" loading={loading} columns={cols} dataSource={data.items}
-        pagination={{ current: page, pageSize: size, total: data.total, showTotal: (n) => `共 ${n} 项`, onChange: (p, s) => { setPage(p); setSize(s); } }} />
+        pagination={serverPager(list, '项')} />
       {editing && <PrizeModal target={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} />}
     </div>
   );
@@ -68,9 +72,9 @@ function PrizeModal({ target, onClose, onSaved }: { target: Prize | 'new'; onClo
   return (
     <Modal open title={isNew ? '新增奖项' : '编辑奖项'} okText="保存" cancelText="取消" onOk={submit} onCancel={onClose} destroyOnClose>
       <Form form={form} layout="vertical" initialValues={isNew ? { level: 1, isEnabled: true } : { name: target.name, level: target.level, remark: target.remark, isEnabled: target.isEnabled }}>
-        <Form.Item name="name" label="奖项名称" rules={[{ required: true, message: '请填写奖项名称' }]}><Input maxLength={60} /></Form.Item>
+        <Form.Item name="name" label="奖项名称" rules={[required('奖项名称')]} normalize={cleanText}><Input maxLength={60} /></Form.Item>
         <Form.Item name="level" label="等级（数字越小越靠前）"><InputNumber min={0} max={99} precision={0} /></Form.Item>
-        <Form.Item name="remark" label="备注"><Input.TextArea rows={2} maxLength={500} /></Form.Item>
+        <Form.Item name="remark" label="备注" normalize={cleanMultiline}><Input.TextArea rows={2} maxLength={500} showCount /></Form.Item>
         <Form.Item name="isEnabled" label="启用" valuePropName="checked"><Switch /></Form.Item>
         {!isNew && (
           <Form.Item label="图标">

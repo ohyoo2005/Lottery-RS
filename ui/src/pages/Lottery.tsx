@@ -1,32 +1,38 @@
 import { useCallback, useEffect, useState } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
 import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd';
-import { activityGet, activityPage, settingGet, type Activity, type ActivityPrize } from '../api/prep';
+import { activityGet, activityPage, type Activity, type ActivityPrize } from '../api/prep';
 import * as rd from '../api/round';
 import { ROUND, POLICY_LABEL, type DisplayState, type Round, type Winner } from '../api/round';
 import { can } from '../api/session';
 import Stage, { MODE_LABEL } from '../display/Stage';
 import { act, showError } from '../utils/useAsync';
+import LiveStage from '../components/LiveStage';
+import { displayPresent, stageAssetsGet, type StageAssets } from '../api/shell';
+import { clientPager } from '../utils/pagination';
+import { cleanMultiline, cleanText } from '../utils/validators';
 
 /** 抽奖控制台：轮次四步（准备→开始→抽取→确认）+ 预览 + 复算验证。预览与大屏共用 Stage（红线 U3）。 */
-export default function Lottery() {
+export default function Lottery({ activityId }: { activityId?: number } = {}) {
   const [acts, setActs] = useState<Activity[]>([]);
-  const [aid, setAid] = useState<number>();
+  const [aid, setAid] = useState<number | undefined>(activityId);
+  const [live, setLive] = useState(false);
+  const [assets, setAssets] = useState<StageAssets | null>(null);
   const [prizes, setPrizes] = useState<ActivityPrize[]>([]);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [state, setState] = useState<DisplayState | null>(null);
   const [reveal, setReveal] = useState<Winner[] | null>(null);
-  const [spinMs, setSpinMs] = useState(3000);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Partial<rd.RoundInput> | null>(null);
   const [report, setReport] = useState<rd.VerifyReport | null>(null);
   const [unfinished, setUnfinished] = useState<Round[]>([]);
   const [wizard, setWizard] = useState(false);
   const canDraw = can('lottery:draw');
+  const spinMs = Math.max(1, assets?.spinSecs ?? 4) * 1000;
 
   useEffect(() => {
     activityPage(1, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError);
-    settingGet('draw').then((s) => setSpinMs(Math.max(1, Number(s['draw.spin_min_secs'] ?? 3)) * 1000)).catch(() => undefined);
+    stageAssetsGet().then(setAssets).catch(() => undefined);
     rd.roundUnfinished().then((u) => { setUnfinished(u); setWizard(u.length > 0); }).catch(() => undefined);
   }, []);
 
@@ -59,6 +65,17 @@ export default function Lottery() {
     setBusy(false);
   };
 
+  // 开始开奖后立即进入无标题栏全屏：有大屏窗口就让大屏全屏，否则主窗口进入现场模式
+  const start = async (r: Round) => {
+    setBusy(true);
+    const ok = await act(() => rd.roundStart(r.id), undefined, reload);
+    setBusy(false);
+    if (!ok) return;
+    const presented = await displayPresent().catch(() => false);
+    if (presented) message.success('大屏已切换为全屏，可以开始抽取。');
+    else setLive(true);
+  };
+
   const doDraw = async (r: Round) => {
     setBusy(true);
     try {
@@ -88,7 +105,7 @@ export default function Lottery() {
     let reason = '';
     Modal.confirm({
       title,
-      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = e.target.value)} />,
+      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = cleanMultiline(e.target.value))} />,
       okText: '确定',
       cancelText: '取消',
       onOk: async () => {
@@ -116,7 +133,7 @@ export default function Lottery() {
           </Space>
         );
       case ROUND.FROZEN:
-        return <Space>{b('开始开奖', () => rd.roundStart(r.id), 'primary')}{b('解冻', () => rd.roundUnfreeze(r.id))}</Space>;
+        return <Space><Button size="small" type="primary" disabled={busy} onClick={() => void start(r)}>开始开奖</Button>{b('解冻', () => rd.roundUnfreeze(r.id))}</Space>;
       case ROUND.DRAWING:
         return (
           <Space>
@@ -147,7 +164,7 @@ export default function Lottery() {
       <Modal open={wizard && unfinished.length > 0} title="异常中断恢复向导" footer={<Button onClick={() => setWizard(false)}>稍后处理</Button>} onCancel={() => setWizard(false)} width={640}>
         <Typography.Paragraph>以下轮次在上次关闭时仍处于“开奖中”。系统不会自动处理：请先到“中奖核验”页核对已抽出的名单，再逐轮选择——</Typography.Paragraph>
         <Typography.Paragraph type="secondary">「收束本轮」：保留已抽出的结果，进入待确认；「继续抽取」：关闭向导，在下方轮次列表里继续抽。</Typography.Paragraph>
-        <Table size="small" rowKey="id" pagination={false} dataSource={unfinished}
+        <Table size="small" rowKey="id" pagination={clientPager('个轮次')} dataSource={unfinished}
           columns={[
             { title: '轮次', dataIndex: 'name' },
             { title: '已抽 / 本批', render: (_: unknown, r: Round) => `${r.drawnCount} / ${r.batchSize}` },
@@ -163,18 +180,28 @@ export default function Lottery() {
         <Select style={{ width: 280 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: `${a.name}（${a.status === 1 ? '进行中' : '未激活/已结束'}）` }))} />
         <Button disabled={!aid} onClick={() => void openWin('display')}>打开大屏</Button>
         <Button disabled={!aid} onClick={() => void openWin('preview')}>独立预览窗口</Button>
+        <Button disabled={!aid || !state} onClick={() => setLive(true)}>现场模式（全屏）</Button>
         {canDraw && <Button type="primary" disabled={!aid || prizes.length === 0} onClick={() => setEditing({ activityId: aid, apId: prizes[0]?.apId, name: '', repeatPolicy: 1, batchSize: 1 })}>新建轮次</Button>}
       </Space>
       {state && (
         <div>
           <Typography.Text type="secondary">预览（与大屏同一组件，抽奖模式：{MODE_LABEL[state.drawMode] ?? '-'}）</Typography.Text>
-          <Stage state={state} reveal={reveal} spinMs={spinMs} onDone={() => setReveal(null)} />
+          <div style={{ maxWidth: 960 }}>
+            {!live && <Stage state={state} reveal={reveal} spinMs={spinMs} assets={assets} onDone={() => setReveal(null)} />}
+          </div>
         </div>
+      )}
+      {live && state && (
+        <LiveStage state={state} reveal={reveal} spinMs={spinMs} assets={assets} busy={busy}
+          round={canDraw ? rounds.find((r) => r.status === ROUND.DRAWING) : undefined}
+          onDraw={(r) => void doDraw(r)}
+          onFinish={(r) => void run(() => rd.roundFinish(r.id), '本轮已收束，请退出现场模式后确认结果。')}
+          onDone={() => setReveal(null)} onExit={() => setLive(false)} />
       )}
       <Table<Round>
         rowKey="id"
         size="small"
-        pagination={false}
+        pagination={clientPager('个轮次')}
         dataSource={rounds}
         columns={[
           { title: '轮次', dataIndex: 'name', render: (v: string, r) => <>{v}{r.kind === 1 && <Tag color="orange" style={{ marginLeft: 6 }}>补抽</Tag>}</> },
@@ -201,9 +228,9 @@ export default function Lottery() {
       <Modal open={!!editing} title={editing?.id ? '编辑轮次' : '新建轮次'} onCancel={() => setEditing(null)} destroyOnClose
         onOk={() => editing && void act(() => rd.roundUpsert({ ...(editing as rd.RoundInput), activityId: aid ?? 0 }), '已保存。', async () => { setEditing(null); await reload(); })}>
         <Form layout="vertical">
-          <Form.Item label="轮次名称"><Input maxLength={60} value={editing?.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Form.Item>
+          <Form.Item label="轮次名称"><Input maxLength={60} value={editing?.name} onChange={(e) => setEditing({ ...editing, name: cleanText(e.target.value) })} /></Form.Item>
           <Form.Item label="奖项"><Select value={editing?.apId} onChange={(v) => setEditing({ ...editing, apId: v })} options={prizes.map((p) => ({ value: p.apId, label: `${p.prizeName}（共 ${p.totalQty} 个）` }))} /></Form.Item>
-          <Form.Item label="每批抽取人数（1–100）"><InputNumber min={1} max={100} value={editing?.batchSize} onChange={(v) => setEditing({ ...editing, batchSize: v ?? 1 })} /></Form.Item>
+          <Form.Item label="每批抽取人数（1–100）"><InputNumber min={1} max={100} precision={0} value={editing?.batchSize} onChange={(v) => setEditing({ ...editing, batchSize: v ?? 1 })} /></Form.Item>
           <Form.Item label="重复中奖策略"><Select value={editing?.repeatPolicy} onChange={(v) => setEditing({ ...editing, repeatPolicy: v })} options={POLICY_LABEL.map((l, i) => ({ value: i, label: l }))} /></Form.Item>
         </Form>
       </Modal>
@@ -217,7 +244,7 @@ export default function Lottery() {
               <Descriptions.Item label="种子与哈希">{report.seedHashOk === null ? '-' : report.seedHashOk ? '一致' : '不一致'}</Descriptions.Item>
               <Descriptions.Item label="名单池指纹">{report.memberHashOk ? '一致' : '不一致'}</Descriptions.Item>
             </Descriptions>
-            <Table size="small" rowKey="drawIndex" pagination={false} dataSource={report.draws}
+            <Table size="small" rowKey="drawIndex" pagination={clientPager('次')} dataSource={report.draws}
               columns={[{ title: '第几次抽取', dataIndex: 'drawIndex', render: (v: number) => v + 1 }, { title: '结果', dataIndex: 'ok', render: (v: boolean) => (v ? <Tag color="green">一致</Tag> : <Tag color="red">不一致</Tag>) }, { title: '说明', dataIndex: 'note' }]} />
           </Space>
         )}

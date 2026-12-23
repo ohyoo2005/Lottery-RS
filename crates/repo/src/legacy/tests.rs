@@ -235,3 +235,37 @@ fn opts_override_salt_and_iterations_and_report_detects_tables() {
         migrate_from_v1(&mut c, WHO, Some(&key), &bytes, Some(PASS), &opts, false, 1).unwrap();
     assert!(rep.key_mismatch.contains(&"E001".to_string()));
 }
+
+/// docs/testdata 里发给用户的虚构备份必须始终能原样导入。
+#[test]
+fn shipped_demo_backup_imports_cleanly() {
+    let bytes = include_bytes!("../../../../docs/testdata/legacy-v1.4.1-demo.json");
+    let mut c = db();
+    let key = generate_master_key().unwrap();
+    let rep = migrate_from_v1(
+        &mut c,
+        WHO,
+        Some(&key),
+        bytes,
+        Some("demo-legacy-2026"),
+        &LegacyOpts::default(),
+        true,
+        70,
+    )
+    .unwrap();
+    assert!(rep.key_mismatch.is_empty(), "{:?}", rep.key_mismatch);
+    assert!(rep.warnings.is_empty(), "{:?}", rep.warnings);
+    let get = |t: &str| rep.counts.iter().find(|x| x.table == t).unwrap().new;
+    assert_eq!(
+        (get("prizes"), get("participants"), get("records")),
+        (4, 200, 3)
+    );
+    let enc: Vec<u8> = c
+        .query_row(
+            "SELECT phone_enc FROM participant WHERE staff_no='T0005'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(decrypt_phone(&key, &enc).unwrap(), "13800000005");
+}

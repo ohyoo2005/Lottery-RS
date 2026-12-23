@@ -13,6 +13,9 @@ import {
 import StyleTab from './StyleTab';
 import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
+import SearchBox from '../components/SearchBox';
+import { clientPager, serverPager } from '../utils/pagination';
+import { cleanMultiline, cleanText, required } from '../utils/validators';
 
 const MODES = ['姓名滚动', '大转盘', '九宫格', '老虎机'];
 const STATUS = ['草稿', '进行中', '已暂停', '已结束', '已归档'];
@@ -21,8 +24,9 @@ const EDITABLE = (s: number) => s <= 2;
 
 export default function Activities() {
   const [keyword, setKeyword] = useState<string>();
-  const { data, loading, page, size, setPage, setSize, reload } = usePagedList(
+  const list = usePagedList(
     (k: string | undefined, p, s) => activityPage(undefined, k, p, s), keyword);
+  const { data, loading, setPage, reload } = list;
   const [editing, setEditing] = useState<Activity | 'new' | null>(null);
   const [detail, setDetail] = useState<number | null>(null);
 
@@ -64,11 +68,11 @@ export default function Activities() {
   return (
     <div>
       <Space style={{ marginBottom: 12 }}>
-        <Input.Search allowClear placeholder="活动名称" style={{ width: 220 }} onSearch={(v) => { setPage(1); setKeyword(v || undefined); }} />
+        <SearchBox placeholder="活动名称" onSearch={(v) => { setPage(1); setKeyword(v); }} />
         {can('activity:create') && <Button type="primary" onClick={() => setEditing('new')}>新建活动</Button>}
       </Space>
       <Table<Activity> rowKey="id" loading={loading} columns={cols} dataSource={data.items}
-        pagination={{ current: page, pageSize: size, total: data.total, showTotal: (n) => `共 ${n} 个活动`, onChange: (p, s) => { setPage(p); setSize(s); } }} />
+        pagination={serverPager(list, '个活动')} />
       {editing && <ActivityModal target={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} />}
       {detail !== null && <ActivityDrawer id={detail} onClose={() => { setDetail(null); void reload(); }} />}
     </div>
@@ -85,29 +89,30 @@ function DeleteLink({ a, onDone }: { a: Activity; onDone: () => void }) {
         onOk={async () => { if (await act(() => activityDelete(a.id, text), '已删除。')) { setOpen(false); onDone(); } }}>
         <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="只有草稿且尚无轮次的活动可以删除。请输入活动名称确认：" />
         <Typography.Text strong>{a.name}</Typography.Text>
-        <Input style={{ marginTop: 8 }} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+        <Input style={{ marginTop: 8 }} maxLength={60} value={text} onChange={(e) => setText(cleanText(e.target.value))} autoComplete="off" />
       </Modal>
     </>
   );
 }
 
-function ActivityModal({ target, onClose, onSaved }: { target: Activity | 'new'; onClose: () => void; onSaved: () => void }) {
+export function ActivityModal({ target, onClose, onSaved }: { target: Activity | 'new'; onClose: () => void; onSaved: (id?: number) => void }) {
   const [form] = Form.useForm();
   const isNew = target === 'new';
   const id = isNew ? undefined : target.id;
   const submit = async () => {
     const v = await form.validateFields();
     const [s, e] = (v.range ?? []) as (dayjs.Dayjs | undefined)[];
-    if (await act(() => activityUpsert({ id, name: v.name, description: v.description ?? '', drawMode: v.drawMode,
-      planStart: s ? s.valueOf() : null, planEnd: e ? e.valueOf() : null }), '已保存。')) onSaved();
+    let saved: number | undefined;
+    if (await act(async () => { saved = Number(await activityUpsert({ id, name: v.name, description: v.description ?? '', drawMode: v.drawMode,
+      planStart: s ? s.valueOf() : null, planEnd: e ? e.valueOf() : null })); }, '已保存。')) onSaved(saved);
   };
   return (
     <Modal open title={isNew ? '新建活动' : '编辑活动'} okText="保存" cancelText="取消" onOk={submit} onCancel={onClose} destroyOnClose>
       <Form form={form} layout="vertical" initialValues={isNew ? { drawMode: 1 } : {
         name: target.name, description: target.description, drawMode: target.drawMode,
         range: target.planStart && target.planEnd ? [dayjs(target.planStart), dayjs(target.planEnd)] : undefined }}>
-        <Form.Item name="name" label="活动名称" rules={[{ required: true, message: '请填写活动名称' }]}><Input maxLength={60} /></Form.Item>
-        <Form.Item name="description" label="活动说明"><Input.TextArea rows={3} maxLength={500} /></Form.Item>
+        <Form.Item name="name" label="活动名称" rules={[required('活动名称')]} normalize={cleanText}><Input maxLength={60} /></Form.Item>
+        <Form.Item name="description" label="活动说明" normalize={cleanMultiline}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
         <Form.Item name="drawMode" label="抽奖模式"><Radio.Group options={MODES.map((m, i) => ({ value: i, label: m }))} /></Form.Item>
         <Form.Item name="range" label="计划时间"><DatePicker.RangePicker showTime /></Form.Item>
       </Form>
@@ -135,7 +140,7 @@ function ActivityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   );
 }
 
-function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editable: boolean; onChange: () => void }) {
+export function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editable: boolean; onChange: () => void }) {
   const [open, setOpen] = useState(false);
   const [prizes, setPrizes] = useState<Prize[]>([]);
   const [form] = Form.useForm();
@@ -156,7 +161,7 @@ function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editable: boo
   return (
     <div>
       {editable && can('activity:edit') && <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setOpen(true)}>绑定奖项</Button>}
-      <Table<ActivityPrize> rowKey="apId" size="small" pagination={false} columns={cols} dataSource={d.prizes} />
+      <Table<ActivityPrize> rowKey="apId" size="small" pagination={clientPager('项')} columns={cols} dataSource={d.prizes} />
       <Modal open={open} title="绑定奖项" okText="绑定" cancelText="取消" onCancel={() => setOpen(false)} destroyOnClose
         onOk={async () => { const v = await form.validateFields(); if (await act(() => activityPrizeBind(d.id, v.prizeId, v.qty, ''), '已绑定。', onChange)) setOpen(false); }}>
         <Form form={form} layout="vertical" initialValues={{ qty: 1 }}>
@@ -170,10 +175,11 @@ function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editable: boo
   );
 }
 
-function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable: boolean; onChange: () => void }) {
+export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable: boolean; onChange: () => void }) {
   const [keyword, setKeyword] = useState<string>();
-  const { data, loading, page, size, setPage, setSize, reload } = usePagedList(
+  const list = usePagedList(
     (k: string | undefined, p, s) => activityPoolPage(d.id, k, p, s), keyword);
+  const { data, loading, setPage, reload } = list;
   const [sel, setSel] = useState<number[]>([]);
   const [picking, setPicking] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -187,7 +193,7 @@ function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable: boole
   return (
     <div>
       <Space wrap style={{ marginBottom: 12 }}>
-        <Input.Search allowClear placeholder="姓名 / 工号 / 部门" style={{ width: 200 }} onSearch={(v) => { setPage(1); setKeyword(v || undefined); }} />
+        <SearchBox placeholder="姓名 / 工号 / 部门" style={{ width: 200 }} onSearch={(v) => { setPage(1); setKeyword(v); }} />
         {canEdit && (
           <Popconfirm title="加入名单库全部人员？" description="已在池内的不会重复，回收站人员不会加入。" okText="加入" cancelText="取消"
             onConfirm={() => act(async () => { const n = await activityPoolAdd(d.id); message.success(`新增 ${n} 人。`); }, undefined, done)}>
@@ -204,7 +210,7 @@ function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable: boole
       </Space>
       <Table<PoolMember> rowKey="id" size="small" loading={loading} columns={cols} dataSource={data.items}
         rowSelection={canEdit ? { selectedRowKeys: sel, onChange: (k) => setSel(k as number[]) } : undefined}
-        pagination={{ current: page, pageSize: size, total: data.total, showTotal: (n) => `共 ${n} 人`, onChange: (p, s) => { setPage(p); setSize(s); } }} />
+        pagination={serverPager(list, '人')} />
       {picking && <PickModal onClose={() => setPicking(false)} onPick={(ids) => act(async () => { const n = await activityPoolAdd(d.id, ids); message.success(`新增 ${n} 人。`); }, undefined, () => { setPicking(false); done(); })} />}
       {copying && <CopyModal toId={d.id} onClose={() => setCopying(false)} onDone={() => { setCopying(false); done(); }} />}
     </div>
@@ -213,17 +219,18 @@ function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable: boole
 
 function PickModal({ onClose, onPick }: { onClose: () => void; onPick: (ids: number[]) => void }) {
   const [keyword, setKeyword] = useState<string>();
-  const { data, loading, page, size, setPage, setSize } = usePagedList(
+  const list = usePagedList(
     (k: string | undefined, p, s) => participantPage({ keyword: k }, p, s), keyword, 10);
+  const { data, loading, setPage } = list;
   const [sel, setSel] = useState<number[]>([]);
   return (
     <Modal open title="选择人员加入名单池" width={720} okText={`加入（${sel.length}）`} cancelText="取消" okButtonProps={{ disabled: sel.length === 0 }}
       onCancel={onClose} onOk={() => onPick(sel)} destroyOnClose>
-      <Input.Search allowClear placeholder="姓名 / 工号 / 部门" style={{ marginBottom: 8 }} onSearch={(v) => { setPage(1); setKeyword(v || undefined); }} />
+      <SearchBox placeholder="姓名 / 工号 / 部门" style={{ width: '100%', marginBottom: 8 }} onSearch={(v) => { setPage(1); setKeyword(v); }} />
       <Table<Participant> rowKey="id" size="small" loading={loading} dataSource={data.items}
         columns={[{ title: '工号', dataIndex: 'staffNo' }, { title: '姓名', dataIndex: 'name' }, { title: '部门', dataIndex: 'department' }]}
         rowSelection={{ selectedRowKeys: sel, preserveSelectedRowKeys: true, onChange: (k) => setSel(k as number[]) }}
-        pagination={{ current: page, pageSize: size, total: data.total, onChange: (p, s) => { setPage(p); setSize(s); } }} />
+        pagination={serverPager(list, '人')} />
     </Modal>
   );
 }
@@ -241,7 +248,7 @@ function CopyModal({ toId, onClose, onDone }: { toId: number; onClose: () => voi
   );
 }
 
-function RulesTab({ d, editable }: { d: ActivityDetail; editable: boolean }) {
+export function RulesTab({ d, editable }: { d: ActivityDetail; editable: boolean }) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [open, setOpen] = useState<1 | 2 | null>(null);
   const reload = useCallback(() => { ruleList(d.id).then(setRules).catch(showError); }, [d.id]);
@@ -263,7 +270,7 @@ function RulesTab({ d, editable }: { d: ActivityDetail; editable: boolean }) {
         {editable && canBan && <Button onClick={() => setOpen(2)}>设置“禁止中此奖”</Button>}
         {editable && canFixed && <Button danger onClick={() => setOpen(1)}>设置内定</Button>}
       </Space>
-      <Table<Rule> rowKey="id" size="small" pagination={false} columns={cols} dataSource={rules} />
+      <Table<Rule> rowKey="id" size="small" pagination={clientPager()} columns={cols} dataSource={rules} />
       {open && <RuleModal d={d} type={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); reload(); }} />}
     </div>
   );
@@ -277,7 +284,7 @@ function RemoveRule({ r, onDone }: { r: Rule; onDone: () => void }) {
       <a onClick={() => setOpen(true)}>移除</a>
       <Modal open={open} title="移除规则" okText="移除" cancelText="取消" onCancel={() => setOpen(false)}
         onOk={async () => { if (await act(() => ruleRemove(r.ruleType, [r.id], reason), '已移除。')) { setOpen(false); onDone(); } }}>
-        {r.ruleType === 1 && <Input.TextArea rows={2} placeholder="移除内定需要填写理由" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />}
+        {r.ruleType === 1 && <Input.TextArea rows={2} placeholder="移除内定需要填写理由" value={reason} onChange={(e) => setReason(cleanMultiline(e.target.value))} maxLength={200} />}
         {r.ruleType === 2 && <Typography.Text>确认移除该禁奖规则？</Typography.Text>}
       </Modal>
     </>
@@ -287,7 +294,7 @@ function RemoveRule({ r, onDone }: { r: Rule; onDone: () => void }) {
 function RuleModal({ d, type, onClose, onDone }: { d: ActivityDetail; type: 1 | 2; onClose: () => void; onDone: () => void }) {
   const [form] = Form.useForm();
   const [opts, setOpts] = useState<Participant[]>([]);
-  const search = (k: string) => { participantPage({ keyword: k || undefined }, 1, 20).then((p) => setOpts(p.items)).catch(showError); };
+  const search = (k: string) => { participantPage({ keyword: cleanText(k).slice(0, 50) || undefined }, 1, 20).then((p) => setOpts(p.items)).catch(showError); };
   useEffect(() => search(''), []);
   return (
     <Modal open title={type === 1 ? '设置内定（将公开披露）' : '设置禁止中此奖'} okText="保存" cancelText="取消" onCancel={onClose} destroyOnClose
@@ -298,11 +305,11 @@ function RuleModal({ d, type, onClose, onDone }: { d: ActivityDetail; type: 1 | 
           <Select options={d.prizes.map((p) => ({ value: p.prizeId, label: `${p.prizeName}（${p.totalQty} 个）` }))} />
         </Form.Item>
         <Form.Item name="ids" label="人员" rules={[{ required: true, message: '请选择人员' }]}>
-          <Select mode="multiple" showSearch filterOption={false} onSearch={search} placeholder="输入姓名或工号搜索"
+          <Select mode="multiple" maxCount={100} showSearch filterOption={false} onSearch={search} placeholder="输入姓名或工号搜索"
             options={opts.map((p) => ({ value: p.id, label: `${p.name}（${p.staffNo}）` }))} />
         </Form.Item>
-        <Form.Item name="reason" label={type === 1 ? '内定理由（必填，将公开披露）' : '理由（选填）'} rules={type === 1 ? [{ required: true, message: '请填写内定理由' }] : []}>
-          <Input.TextArea rows={2} maxLength={200} />
+        <Form.Item name="reason" label={type === 1 ? '内定理由（必填，将公开披露）' : '理由（选填）'} rules={type === 1 ? [required('内定理由')] : []} normalize={cleanMultiline}>
+          <Input.TextArea rows={2} maxLength={200} showCount />
         </Form.Item>
       </Form>
     </Modal>

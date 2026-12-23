@@ -6,7 +6,9 @@
 
 use crate::common::{audit_tx, begin, dberr, Actor, R};
 use data_encoding::BASE64;
-use lottery_core::crypto::{encrypt_phone, legacy_decrypt_phone, mask_phone, MasterKey};
+use lottery_core::crypto::{
+    decrypt_phone, encrypt_phone, legacy_derive_key, mask_phone, MasterKey,
+};
 use lottery_core::draw::ROUND_FINISHED;
 use lottery_core::{CoreError, ErrorCode};
 use rusqlite::{params, Connection};
@@ -165,6 +167,11 @@ pub fn migrate_from_v1(
     {
         rep.warnings.push("备份中有加密手机号，但没有找到盐（meta.salt）。请在“高级”里手动填写盐，否则手机号将留空。".into());
     }
+    // PBKDF2 只派生一次：逐人派生会让几千人的迁移耗时数分钟
+    let old_key = match (passphrase, salt.as_deref()) {
+        (Some(pw), Some(sl)) => Some(legacy_derive_key(pw, sl, iterations)),
+        _ => None,
+    };
     let tx = begin(conn)?;
 
     // ── 奖项 → 奖项库 + 默认活动绑定
@@ -253,16 +260,10 @@ pub fn migrate_from_v1(
         let (enc, mask): (Option<Vec<u8>>, Option<String>) = if cipher.is_empty() {
             (None, None)
         } else {
-            let plain = match (
-                passphrase,
-                salt.as_deref(),
-                BASE64.decode(cipher.as_bytes()),
-            ) {
-                (Some(pw), Some(sl), Ok(blob)) => {
-                    legacy_decrypt_phone(pw, sl, iterations, &blob).ok()
-                }
-                _ => None,
-            };
+            let plain = old_key.and_then(|k| {
+                let blob = BASE64.decode(cipher.as_bytes()).ok()?;
+                decrypt_phone(&k, &blob).ok()
+            });
             match (plain, key) {
                 (Some(ph), Some(k)) => (Some(encrypt_phone(k, &ph)?), Some(mask_phone(&ph))),
                 _ => {

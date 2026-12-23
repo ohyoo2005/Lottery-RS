@@ -7,6 +7,12 @@ export function showError(e: unknown): void {
   message.error(e instanceof Error ? e.message : '操作失败，请重试。');
 }
 
+/** 还原 `JSON.stringify([filter])`：数组里的 undefined 会变成 null，需要换回。 */
+export function decodeFilter<F>(key: string): F {
+  const [f] = JSON.parse(key) as [F | null];
+  return (f ?? undefined) as F;
+}
+
 /** 分页列表 hook：filter / page 变化自动重载；返回 reload 供写操作后刷新。 */
 export function usePagedList<T, F>(
   fetcher: (filter: F, page: number, size: number) => Promise<{ total: number; items: T[] }>,
@@ -20,13 +26,14 @@ export function usePagedList<T, F>(
   const seq = useRef(0);
   const fetchRef = useRef(fetcher);
   fetchRef.current = fetcher;
-  const key = JSON.stringify(filter);
+  // JSON.stringify(undefined) 返回 undefined 而不是字符串，会让下面的 parse 抛错，故包一层数组。
+  const key = JSON.stringify([filter]);
 
   const reload = useCallback(async () => {
     const my = ++seq.current;
     setLoading(true);
     try {
-      const r = await fetchRef.current(JSON.parse(key) as F, page, size);
+      const r = await fetchRef.current(decodeFilter<F>(key), page, size);
       if (my === seq.current) setData(r);
     } catch (e) {
       showError(e);

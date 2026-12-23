@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Form, Input, Typography } from 'antd';
 import { authLogin, type LoginResult } from '../api/client';
+import { cleanUsername } from '../utils/validators';
 
 interface Props {
   onLoggedIn: (r: LoginResult) => void;
@@ -29,11 +30,11 @@ export default function Login({ onLoggedIn }: Props) {
         企业年会抽奖系统
       </Typography.Title>
       <Form layout="vertical" onFinish={submit} autoComplete="off">
-        <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-          <Input autoFocus />
+        <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]} normalize={cleanUsername}>
+          <Input autoFocus maxLength={32} />
         </Form.Item>
         <Form.Item label="密码" name="password" rules={[{ required: true, message: '请输入密码' }]}>
-          <Input.Password />
+          <Input.Password maxLength={128} />
         </Form.Item>
         {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
         <Button type="primary" htmlType="submit" block loading={busy}>

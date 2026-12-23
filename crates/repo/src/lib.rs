@@ -15,6 +15,7 @@ pub mod dbview;
 pub mod error;
 pub mod keys;
 pub mod legacy;
+pub mod media;
 pub mod migrate;
 pub mod participant;
 pub mod pii;
@@ -50,6 +51,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 3,
         name: "activity_archived_at",
         sql: include_str!("../migrations/V3__activity_archived_at.sql"),
+    },
+    Migration {
+        version: 4,
+        name: "media_asset",
+        sql: include_str!("../migrations/V4__media_asset.sql"),
     },
 ];
 

@@ -169,7 +169,10 @@ pub fn user_create(
     {
         return Err(invalid("账号为 3–32 位字母、数字或下划线，请修改后重试。"));
     }
-    if req.display_name.trim().is_empty() || req.display_name.chars().count() > 40 {
+    if req.display_name.trim().is_empty()
+        || req.display_name.chars().count() > 40
+        || lottery_core::roster::has_forbidden_chars(&req.display_name)
+    {
         return Err(invalid("请填写 1–40 字的姓名。"));
     }
     let tx = begin(conn)?;
@@ -218,7 +221,10 @@ pub fn user_update(
     if !matches!(req.status, 0 | 1) {
         return Err(invalid("状态只能是启用或停用。"));
     }
-    if req.display_name.trim().is_empty() || req.display_name.chars().count() > 40 {
+    if req.display_name.trim().is_empty()
+        || req.display_name.chars().count() > 40
+        || lottery_core::roster::has_forbidden_chars(&req.display_name)
+    {
         return Err(invalid("请填写 1–40 字的姓名。"));
     }
     let tx = begin(conn)?;
@@ -381,7 +387,10 @@ pub fn role_upsert(
     {
         return Err(invalid("角色编码为 1–32 位小写字母、数字或下划线。"));
     }
-    if req.name.trim().is_empty() || req.name.chars().count() > 40 {
+    if req.name.trim().is_empty()
+        || req.name.chars().count() > 40
+        || lottery_core::roster::has_forbidden_chars(&req.name)
+    {
         return Err(invalid("请填写 1–40 字的角色名称。"));
     }
     let mut perms: Vec<String> = Vec::new();

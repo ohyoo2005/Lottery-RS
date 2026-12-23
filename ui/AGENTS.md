@@ -43,3 +43,9 @@
 - `utils/files.downloadBase64` 优先原生另存为，失败回退浏览器下载；`Stage` 帧率低自动简化模式。
 - `Home` 把 `sysAlerts` 并入降级横幅。仍禁止 localStorage 存业务数据、禁止 `Math.random()`。
 - 新页面：`Dashboard`（首页）、`QuickRegister`（现场登记）、`History`（抽奖回看）。
+
+## 实机反馈轮（2026-12-24）
+- 页面 `Wizard`；组件 `LiveStage/StageControls/CloseConfirm/ErrorBoundary/DataResetModal/MediaSettings`；`api/shell.ts`。
+- 舞台按 1280×720 设计尺寸缩放（`display/layout.ts`），超高内容整体缩小。
+- 输入框用 `utils/validators.ts`；列表用 `utils/pagination.ts`；错误上报 `utils/errors.ts`。
+- E2E：`e2e/`（`mock.ts` 模拟 IPC，新增命令若返回对象或数组须补 FIXTURES），`npm run e2e`。

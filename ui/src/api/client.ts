@@ -1,9 +1,25 @@
 import { invoke } from '@tauri-apps/api/core';
-import { unwrap, type ApiResponse } from './envelope';
+import { ApiError, unwrap, type ApiResponse } from './envelope';
+import { isSystemCode, reportError } from '../utils/errors';
 
-/** 调用后端命令并解包统一包络。入参必须是纯 JSON（红线 T4）。 */
+/** 调用后端命令并解包统一包络。入参必须是纯 JSON（红线 T4）。系统类故障附带错误编号并落日志。 */
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return unwrap(await invoke<ApiResponse<T>>(cmd, args));
+  let res: ApiResponse<T>;
+  try {
+    res = await invoke<ApiResponse<T>>(cmd, args);
+  } catch (e) {
+    const id = reportError('invoke', e, cmd, 'IPC');
+    throw new ApiError('IPC', `与后台通信没有成功，您的数据不受影响。请重试；若反复出现，请把错误编号 ${id} 告诉维护人员。`, null);
+  }
+  try {
+    return unwrap(res);
+  } catch (e) {
+    if (e instanceof ApiError && isSystemCode(e.code)) {
+      const id = reportError('command', e, cmd, e.code);
+      throw new ApiError(e.code, `${e.message}（错误编号 ${id}）`, e.detail);
+    }
+    throw e;
+  }
 }
 
 export interface Hello {

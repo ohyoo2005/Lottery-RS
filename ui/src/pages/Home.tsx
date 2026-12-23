@@ -7,7 +7,31 @@ import { authLogin, authLogout, type Me } from '../api/client';
 import { settingGet } from '../api/prep';
 import { getToken, can, setSession } from '../api/session';
 import { useIdle } from '../api/idle';
+import { toggleFullscreen, windowMinimize } from '../api/shell';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { showError } from '../utils/useAsync';
+import AuditOutlined from '@ant-design/icons/es/icons/AuditOutlined';
+import BookOutlined from '@ant-design/icons/es/icons/BookOutlined';
+import CompassOutlined from '@ant-design/icons/es/icons/CompassOutlined';
+import ControlOutlined from '@ant-design/icons/es/icons/ControlOutlined';
+import DashboardOutlined from '@ant-design/icons/es/icons/DashboardOutlined';
+import FullscreenOutlined from '@ant-design/icons/es/icons/FullscreenOutlined';
+import GiftOutlined from '@ant-design/icons/es/icons/GiftOutlined';
+import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
+import ImportOutlined from '@ant-design/icons/es/icons/ImportOutlined';
+import LogoutOutlined from '@ant-design/icons/es/icons/LogoutOutlined';
+import MinusOutlined from '@ant-design/icons/es/icons/MinusOutlined';
+import QuestionCircleOutlined from '@ant-design/icons/es/icons/QuestionCircleOutlined';
+import SettingOutlined from '@ant-design/icons/es/icons/SettingOutlined';
+import StopOutlined from '@ant-design/icons/es/icons/StopOutlined';
+import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
+import ToolOutlined from '@ant-design/icons/es/icons/ToolOutlined';
+import TrophyOutlined from '@ant-design/icons/es/icons/TrophyOutlined';
+import UserAddOutlined from '@ant-design/icons/es/icons/UserAddOutlined';
+import UserSwitchOutlined from '@ant-design/icons/es/icons/UserSwitchOutlined';
+import CalendarOutlined from '@ant-design/icons/es/icons/CalendarOutlined';
 import { applyTheme } from '../api/theme';
+const Wizard = lazy(() => import('./Wizard'));
 const Dashboard = lazy(() => import('./Dashboard'));
 const History = lazy(() => import('./History'));
 const QuickRegister = lazy(() => import('./QuickRegister'));
@@ -34,27 +58,29 @@ interface Props {
 interface Page {
   key: string;
   label: string;
+  icon: JSX.Element;
   /** 进入页面所需权限；空表示登录即可。 */
   perm?: string;
   render: () => JSX.Element;
 }
 
 const PAGES: Page[] = [
-  { key: 'participants', label: '名单管理', perm: 'participant:manage', render: () => <Participants /> },
-  { key: 'quick', label: '现场登记', perm: 'participant:manage', render: () => <QuickRegister /> },
-  { key: 'prizes', label: '奖项管理', perm: 'prize:manage', render: () => <Prizes /> },
-  { key: 'activities', label: '活动管理', perm: 'lottery:control', render: () => <Activities /> },
-  { key: 'lottery', label: '抽奖控制台', perm: 'lottery:control', render: () => <Lottery /> },
-  { key: 'records', label: '中奖核验', perm: 'record:view', render: () => <Records /> },
-  { key: 'history', label: '抽奖回看', perm: 'record:view', render: () => <History /> },
-  { key: 'audit', label: '审计日志', perm: 'log:view', render: () => <Audit /> },
-  { key: 'ops', label: '运维与备份', perm: 'ops:view', render: () => <OpsPage /> },
-  { key: 'users', label: '用户与角色', perm: 'user:manage', render: () => <Users /> },
-  { key: 'migrate', label: '旧系统迁移', perm: 'migrate:run', render: () => <Migrate /> },
-  { key: 'dicts', label: '字典管理', render: () => <Dicts /> },
-  { key: 'sensitive', label: '敏感词', perm: 'sensitive:manage', render: () => <Sensitive /> },
-  { key: 'settings', label: '系统设置', render: () => <Settings /> },
-  { key: 'help', label: '使用说明', render: () => <Help /> },
+  { key: 'wizard', icon: <CompassOutlined />, label: '抽奖配置', perm: 'lottery:control', render: () => <Wizard /> },
+  { key: 'participants', icon: <TeamOutlined />, label: '名单管理', perm: 'participant:manage', render: () => <Participants /> },
+  { key: 'quick', icon: <UserAddOutlined />, label: '现场登记', perm: 'participant:manage', render: () => <QuickRegister /> },
+  { key: 'prizes', icon: <GiftOutlined />, label: '奖项管理', perm: 'prize:manage', render: () => <Prizes /> },
+  { key: 'activities', icon: <CalendarOutlined />, label: '活动管理', perm: 'lottery:control', render: () => <Activities /> },
+  { key: 'lottery', icon: <ControlOutlined />, label: '抽奖控制台', perm: 'lottery:control', render: () => <Lottery /> },
+  { key: 'records', icon: <TrophyOutlined />, label: '中奖核验', perm: 'record:view', render: () => <Records /> },
+  { key: 'history', icon: <HistoryOutlined />, label: '抽奖回看', perm: 'record:view', render: () => <History /> },
+  { key: 'audit', icon: <AuditOutlined />, label: '审计日志', perm: 'log:view', render: () => <Audit /> },
+  { key: 'ops', icon: <ToolOutlined />, label: '运维与备份', perm: 'ops:view', render: () => <OpsPage /> },
+  { key: 'users', icon: <UserSwitchOutlined />, label: '用户与角色', perm: 'user:manage', render: () => <Users /> },
+  { key: 'migrate', icon: <ImportOutlined />, label: '旧系统迁移', perm: 'migrate:run', render: () => <Migrate /> },
+  { key: 'dicts', icon: <BookOutlined />, label: '字典管理', render: () => <Dicts /> },
+  { key: 'sensitive', icon: <StopOutlined />, label: '敏感词', perm: 'sensitive:manage', render: () => <Sensitive /> },
+  { key: 'settings', icon: <SettingOutlined />, label: '系统设置', render: () => <Settings /> },
+  { key: 'help', icon: <QuestionCircleOutlined />, label: '使用说明', render: () => <Help /> },
 ];
 
 /** 管理端外壳：按有效权限过滤菜单；空闲锁屏（PV-13）。 */
@@ -84,7 +110,16 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
   }, []);
 
   useIdle(idleMinutes, () => setLocked(true), !locked);
-  const home: Page = { key: 'home', label: '首页', render: () => <Dashboard entries={pages} onOpen={setKey} /> };
+  useEffect(() => {
+    const f11 = (e: KeyboardEvent) => {
+      if (e.key !== 'F11') return;
+      e.preventDefault();
+      void toggleFullscreen().catch(showError);
+    };
+    window.addEventListener('keydown', f11);
+    return () => window.removeEventListener('keydown', f11);
+  }, []);
+  const home: Page = { key: 'home', icon: <DashboardOutlined />, label: '首页', render: () => <Dashboard entries={pages} onOpen={setKey} /> };
   const menu = [home, ...pages];
   const cur = menu.find((p) => p.key === key);
 
@@ -92,14 +127,16 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
     <Layout style={{ minHeight: '100vh' }}>
       <Layout.Sider theme="light" width={188} style={{ borderRight: '1px solid #f0f0f0' }}>
         <Typography.Title level={5} style={{ padding: '16px 16px 8px', margin: 0 }}>年会抽奖系统</Typography.Title>
-        <Menu mode="inline" selectedKeys={[key]} onClick={(e) => setKey(e.key)} items={menu.map((p) => ({ key: p.key, label: p.label }))} />
+        <Menu mode="inline" selectedKeys={[key]} onClick={(e) => setKey(e.key)} items={menu.map((p) => ({ key: p.key, label: p.label, icon: p.icon }))} />
       </Layout.Sider>
       <Layout>
         <Layout.Header style={{ background: 'transparent', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f0f0f0' }}>
           <Typography.Text strong>{cur?.label}</Typography.Text>
           <Space>
             <Typography.Text type="secondary">{me.user.displayName}（{me.user.roleCode}）</Typography.Text>
-            <Button size="small" onClick={onLogout}>退出登录</Button>
+            <Button size="small" icon={<MinusOutlined />} onClick={() => void windowMinimize().catch(showError)}>最小化</Button>
+            <Button size="small" icon={<FullscreenOutlined />} onClick={() => void toggleFullscreen().catch(showError)}>全屏</Button>
+            <Button size="small" icon={<LogoutOutlined />} onClick={onLogout}>退出登录</Button>
           </Space>
         </Layout.Header>
         {keyringDegraded && (
@@ -107,7 +144,11 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
         )}
         {degraded && <Alert banner closable type="error" message={degraded} onClose={() => setDegraded(null)} />}
         <Layout.Content style={{ padding: 24 }}>
-          {cur ? <Suspense fallback={<Spin style={{ display: 'block', margin: '20vh auto' }} />}>{cur.render()}</Suspense> : <Result status="403" title="没有可用的页面" subTitle="当前账号没有任何页面权限，请联系管理员开通。" />}
+          {cur ? (
+            <ErrorBoundary key={cur.key} onHome={() => setKey('home')}>
+              <Suspense fallback={<Spin style={{ display: 'block', margin: '20vh auto' }} />}>{cur.render()}</Suspense>
+            </ErrorBoundary>
+          ) : <Result status="403" title="没有可用的页面" subTitle="当前账号没有任何页面权限，请联系管理员开通。" />}
         </Layout.Content>
       </Layout>
       {needPrivacy && !locked && (
@@ -146,7 +187,7 @@ function LockScreen({ username, onUnlocked, onLogout }: { username: string; onUn
       <Typography.Paragraph>因长时间未操作，界面已锁定。请输入账号「{username}」的密码解锁。</Typography.Paragraph>
       {err && <Alert type="error" showIcon message={err} style={{ marginBottom: 12 }} />}
       <Form layout="vertical" onFinish={submit}>
-        <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}><Input.Password autoFocus autoComplete="current-password" /></Form.Item>
+        <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}><Input.Password autoFocus maxLength={128} autoComplete="current-password" /></Form.Item>
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>解锁</Button>
           <Button onClick={onLogout}>退出登录</Button>

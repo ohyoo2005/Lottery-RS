@@ -10,7 +10,7 @@ fn full_lifecycle_closes_the_loop_and_verify_survives_anonymization() {
     // 1 建活动 + 奖项(3 名额) + 名单池 12 人 → 激活
     let (a, _pz, ap) = activity_with_prize(&mut c, 3);
     let people: Vec<i64> = (0..12)
-        .map(|i| person(&mut c, &format!("E{i:03}"), &format!("人{i}")))
+        .map(|i| person(&mut c, &format!("XQ{i:03}"), &format!("人{i}")))
         .collect();
     activity::pool_add(&mut c, WHO, a, Some(&people), 200).unwrap();
     activity::set_status(&mut c, WHO, a, Action::Activate, 300).unwrap();
@@ -75,7 +75,7 @@ fn full_lifecycle_closes_the_loop_and_verify_survives_anonymization() {
     assert!(audit::verify_all(&c).unwrap().ok());
     let leaked: i64 = c
         .query_row(
-            "SELECT COUNT(*) FROM audit_log WHERE (detail LIKE '%E00%' OR detail LIKE '%人0%')",
+            "SELECT COUNT(*) FROM audit_log WHERE (detail LIKE '%XQ0%' OR detail LIKE '%人0%')",
             [],
             |r| r.get(0),
         )

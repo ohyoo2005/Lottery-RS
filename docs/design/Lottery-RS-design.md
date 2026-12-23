@@ -1830,3 +1830,14 @@ lottery-rs/
 | 软删除/回收站 | status=2 的名单可 30 天内恢复，物理删除独立授权 |
 
 ---
+
+---
+
+## 附录：实机反馈轮变更（2026-12-24，以本附录覆盖正文对应条目）
+
+- **库表**：V4 新增 `media_asset(kind, mime, data, updated_by, updated_at)`；kind ∈ `stage_background|bgm|sfx_spin|sfx_win`；图片 ≤2MB、音频 ≤3MB，校验文件头。
+- **命令**：`stage_assets_get`（免令牌）、`media_set`/`media_remove`（`setting:edit`）、`client_log`（免令牌，限量）、`diag_export`（`ops:view`）、`window_fullscreen|window_is_fullscreen|window_minimize|window_to_tray|app_exit|display_present`。
+- **变更**：`data_reset` 增加 `admin{username,password}`，须为启用的 admin 角色；失败审计 `ADMIN_VERIFY_FAILED` 并计入锁定。
+- **设置键**：`display.sfx_enabled`（默认开）、`display.sfx_theme`（classic|electronic|drum）。
+- **事件**：`window://close-requested`、`display://assets`。
+- **输入约束**：工号 `[A-Za-z0-9_.-]{1,32}`；姓名/部门 ≤50 且不含 `< > ; " ` \ { } =`。

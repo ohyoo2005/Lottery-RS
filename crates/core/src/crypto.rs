@@ -118,15 +118,20 @@ fn open(key: &MasterKey, blob: &[u8]) -> Result<Vec<u8>, ()> {
 ///
 /// 假设格式（PV-49，待用真实备份验证）：口令经 PBKDF2-HMAC-SHA256（10 万次）+ 旧盐派生 32 字节密钥，
 /// 密文为 `nonce(12) || ciphertext || tag(16)`。解密失败 → E5004，调用方标记 key_mismatch。
+pub fn legacy_derive_key(passphrase: &str, salt: &[u8], iterations: u32) -> MasterKey {
+    let mut key = [0u8; KEY_LEN];
+    pbkdf2::pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, iterations.max(1), &mut key);
+    key
+}
+
+/// 单条解密（派生一次密钥）。批量迁移请先 [`legacy_derive_key`] 再循环解密。
 pub fn legacy_decrypt_phone(
     passphrase: &str,
     salt: &[u8],
     iterations: u32,
     blob: &[u8],
 ) -> Result<String, CoreError> {
-    let mut key = [0u8; KEY_LEN];
-    pbkdf2::pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, iterations.max(1), &mut key);
-    decrypt_phone(&key, blob)
+    decrypt_phone(&legacy_derive_key(passphrase, salt, iterations), blob)
 }
 
 // ---------------------------------------------------------------- 恢复码
