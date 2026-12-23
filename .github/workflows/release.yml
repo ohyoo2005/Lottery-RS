@@ -27,7 +27,7 @@ jobs:
       matrix:
         include:
           - { name: windows-x64, os: windows-latest, args: "--bundles nsis" }
-          - { name: macos-universal, os: macos-latest, args: "--target universal-apple-darwin --bundles app,dmg" }
+          - { name: macos-universal, os: macos-15, args: "--target universal-apple-darwin --bundles app,dmg" }
           - { name: linux-x64, os: ubuntu-22.04, args: "--bundles deb,rpm,appimage" }
     runs-on: ${{ matrix.os }}
     steps:
