@@ -82,3 +82,42 @@ fn full_lifecycle_closes_the_loop_and_verify_survives_anonymization() {
         .unwrap();
     assert_eq!(leaked, 0, "审计明细不应包含姓名/工号");
 }
+
+/// §19.6 性能预算：1 万人池、单批 100 人，抽奖命令 P95 ≤ 1s（含事务）。
+#[test]
+#[ignore = "性能预算，仅 release 下运行"]
+fn draw_batch_of_100_from_10k_pool_within_budget() {
+    let mut c = db();
+    let (a, _pz, ap) = activity_with_prize(&mut c, 2_000);
+    let people: Vec<i64> = (0..10_000)
+        .map(|i| person(&mut c, &format!("P{i:05}"), "人"))
+        .collect();
+    activity::pool_add(&mut c, WHO, a, Some(&people), 200).unwrap();
+    activity::set_status(&mut c, WHO, a, Action::Activate, 300).unwrap();
+    let r = round::upsert(
+        &mut c,
+        WHO,
+        &round::UpsertReq {
+            id: None,
+            activity_id: a,
+            ap_id: ap,
+            name: "大批量".into(),
+            repeat_policy: 1,
+            batch_size: 100,
+        },
+        400,
+    )
+    .unwrap();
+    round::freeze(&mut c, WHO, r, 500).unwrap();
+    round::start(&mut c, WHO, r, 501).unwrap();
+    let mut ms: Vec<u128> = (0..20)
+        .map(|i| {
+            let t = std::time::Instant::now();
+            round::draw(&mut c, WHO, r, 600 + i).unwrap();
+            t.elapsed().as_millis()
+        })
+        .collect();
+    ms.sort_unstable();
+    println!("draw latency ms: {ms:?}");
+    assert!(ms[18] <= 1_000, "P95={}ms", ms[18]);
+}

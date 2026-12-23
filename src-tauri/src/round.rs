@@ -47,6 +47,14 @@ simple!(round_start, round_start);
 simple!(round_finish, round_finish);
 
 #[tauri::command]
+pub fn history_activities(
+    state: State<'_, AppState>,
+    token: String,
+) -> ApiResponse<Vec<r::ActivityRef>> {
+    r::history_activities(&state, &token, now_ms())
+}
+
+#[tauri::command]
 pub fn round_list(
     state: State<'_, AppState>,
     token: String,

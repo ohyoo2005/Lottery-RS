@@ -98,3 +98,14 @@ export const displayStateGet = (activityId: number) => c<DisplayState>('display_
 export const fairnessVerify = (roundId: number) => c<VerifyReport>('fairness_verify', { roundId });
 export const windowOpen = (kind: 'display' | 'preview', activityId: number) =>
   c<null>('window_open', { kind, activityId });
+
+export interface DrawEvent {
+  id: number;
+  roundId: number;
+  ts: number;
+  actor: string;
+  kind: string;
+  payload: unknown;
+}
+export const drawEventList = (roundId: number) => c<DrawEvent[]>('draw_event_list', { roundId });
+export const historyActivities = () => c<{ id: number; name: string }[]>('history_activities');

@@ -175,13 +175,37 @@ fn main() {
                 eprintln!("自动备份失败：{e}");
                 state.push_alert(&e.msg);
             }
+            // 运行日志（§13）：只记事件与 id，不记业务内容；审计事件每 5 秒镜像一次
+            if let Ok(conn) = state.db.lock() {
+                let seq = lottery_repo::audit::last_seq(&conn).unwrap_or(0);
+                lottery_ipc::runlog::init(&dir.join("logs"), seq, now_ms());
+                lottery_ipc::runlog::write(
+                    "INFO",
+                    "app_start",
+                    serde_json::json!({"version": env!("CARGO_PKG_VERSION")}),
+                    now_ms(),
+                );
+            }
             app.manage(state);
+            let m = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                if let Ok(conn) = m.state::<AppState>().db.lock() {
+                    lottery_ipc::runlog::mirror_audit(&conn, now_ms());
+                }
+            });
             // 每 30 分钟检查一次：超过 24 小时没有备份就自动补一份；失败登记告警并广播（D10）
             let h = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(30 * 60));
                 let st = h.state::<AppState>();
                 if let Err(e) = lottery_ipc::ops_cmds::auto_backup_if_stale(&st, now_ms()) {
+                    lottery_ipc::runlog::write(
+                        "WARN",
+                        "backup_failed",
+                        serde_json::json!({"code": e.code.code()}),
+                        now_ms(),
+                    );
                     let _ = tauri::Emitter::emit(
                         &h,
                         "system://degraded",
@@ -242,6 +266,7 @@ fn main() {
             m5::ops_data_browse,
             m5::migrate_from_v1,
             m5::app_about,
+            round::history_activities,
             round::round_list,
             round::round_get,
             round::round_upsert,

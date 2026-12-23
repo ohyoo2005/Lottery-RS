@@ -9,6 +9,7 @@ use crate::guard::{authorize, lock_db, run, Access};
 use lottery_core::{CoreError, ErrorCode};
 use lottery_repo::auth::SessionCtx;
 use lottery_repo::common::Actor;
+use lottery_repo::common::PageReq;
 use lottery_repo::round::{
     self as rd, DisplayState, DrawOutcome, EventView, FreezeResult, RoundView, UpsertReq,
     VerifyReport, WinnerView,
@@ -55,6 +56,29 @@ fn write<T: Serialize>(
 
 const CONTROL: &str = "lottery:control";
 const DRAW: &str = "lottery:draw";
+/// 只读回看：控制台人员或有查看记录权限的账号（审计员）。
+const REVIEW: &[&str] = &[CONTROL, "record:view"];
+
+/// 回看页的活动下拉项：只含 id 与名称，不暴露活动配置。
+#[derive(Debug, Serialize)]
+pub struct ActivityRef {
+    pub id: i64,
+    pub name: String,
+}
+
+pub fn history_activities(s: &AppState, token: &str, now: i64) -> ApiResponse<Vec<ActivityRef>> {
+    read(s, token, Access::AnyPerm(REVIEW), now, |c| {
+        let size = 100;
+        let p = lottery_repo::activity::page(c, None, None, PageReq { page: 1, size })?;
+        Ok(p.items
+            .into_iter()
+            .map(|a| ActivityRef {
+                id: a.id,
+                name: a.name,
+            })
+            .collect())
+    })
+}
 
 pub fn round_list(
     s: &AppState,
@@ -62,7 +86,7 @@ pub fn round_list(
     activity_id: i64,
     now: i64,
 ) -> ApiResponse<Vec<RoundView>> {
-    read(s, token, Access::Perm(CONTROL), now, |c| {
+    read(s, token, Access::AnyPerm(REVIEW), now, |c| {
         rd::list(c, activity_id)
     })
 }
@@ -141,7 +165,7 @@ pub fn round_redraw(
 
 /// 本轮中奖名单（大屏回看/管理端表格；不含手机号）。
 pub fn round_winners(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse<Vec<WinnerView>> {
-    read(s, token, Access::Perm(CONTROL), now, |c| {
+    read(s, token, Access::AnyPerm(REVIEW), now, |c| {
         rd::winners(c, id, true)
     })
 }

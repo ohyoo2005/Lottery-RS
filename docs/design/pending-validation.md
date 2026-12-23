@@ -26,7 +26,7 @@
 | PV-19 | 回收站“30 天可恢复”：现**不做自动物理清除**（宁可不删），回收站页可手动彻底删除；恢复后状态一律为“正常”（原“禁抽”不保留）；`data.recycle_keep_days` 仅作提示项 | `repo::participant` | 名单回收站 | 待验证 |
 | PV-20 | 名单导入采用**部分成功**语义：合法行入库，非法/冲突行汇总为错误行（并导出错误行 xlsx，手机号只回显掩码）；`dedupe`=文件内重复保留首行，`updateOnConflict`=库内同工号覆盖更新（不改状态；文件无手机号则保留原手机号）；回收站内的工号一律报错行 | `repo::participant::import` | 名单导入 E3002/E3003 | 待验证 |
 | PV-21 | 活动样式配置 `style_config` 目前只做结构校验（JSON 对象 ≤64KB、≤8 层）；字段级 Schema 与三层优先级随 M3 样式系统 | `repo::activity::style_set` | 大屏样式 | 已解决（2026-12-23）：core `style` 模块字段级校验+预设+对比度≥3:1；仅需业务确认预设配色 |
-| PV-22 | 文件下载用浏览器 `download`（Windows WebView2 可用，macOS 不保证），系统“另存为”对话框随 M4 加固；名单拖拽排序后端已有（`participant_sort`）、前端未做；头像/图标在前端压缩（≤64KB），后端只校验格式与大小 | `ui/src/utils/files.ts` | 导出、头像 | 待实现（M4） |
+| PV-22 | 文件下载用浏览器 `download`（Windows WebView2 可用，macOS 不保证），系统“另存为”对话框随 M4 加固；名单拖拽排序后端已有（`participant_sort`）、前端未做；头像/图标在前端压缩（≤64KB），后端只校验格式与大小 | `ui/src/utils/files.ts` | 导出、头像 | 已解决（2026-12-23）：原生另存为对话框（同 PV-43） |
 | PV-23 | 使用说明正文用 HTML 文本框编辑（保存时白名单清洗），不是所见即所得编辑器；内置 6 篇说明为本人撰写的 M2 范围内容，非旧版 17 篇 | `ui/src/pages/Help.tsx`、`repo::seed_defaults` | 帮助 | 待验证 |
 | PV-24 | 策略约束：内定必须指定活动且有理由；内定人数 ≤ 奖项名额；同一人对同一奖项内定与禁奖互斥；“禁抽”人员不可被内定；全局规则仅限禁奖；解绑奖项会连带清除该活动下该奖项的规则（审计留痕）；内定/移除内定都写 `STRATEGY_FIXED_SET` 审计 | `repo::rule` | 策略、公平性披露 F3 | 待验证 |
 | PV-25 | 奖项列表需要 `prize:manage`；仅有 `activity:edit` 的账号无法在“绑定奖项”里挑选奖项（内置 operator 两者都有） | `ipc::prep_cmds` | 权限设计 | 待验证 |
@@ -35,13 +35,13 @@
 
 | PV-28 | 抽取可复算的设计：每次抽取用 `SHA256("draw-v1"‖seed‖round_id‖draw_index)` 派生独立 ChaCha20 流；draw_event 载荷保存当次候选名单（id+权重）、候选哈希、内定名单、中奖 id；`fairness_verify` 据此逐次重放。2 万人池时单条事件载荷约 200KB | `core::draw`、`repo::round::draw/replay` | 公平性 F1、§11.5 | 待验证 |
 | PV-29 | 样式系统本期为最小实现：活动 `style_config` 只认 background/textColor/accent（#RRGGBB）、title、showSeedHash，三层优先级在**前端** `display/style.ts` 解析（设计 §17.2 要求 Rust 侧统一解析），预设层暂为空；完整 Schema 与 Rust 侧解析留待样式编辑器 | `ui/src/display/style.ts` | §17.2.3、PV-21 | 已解决（2026-12-23）：同 PV-21，Rust 侧 Schema 为唯一权威，前端“大屏样式”页消费 |
-| PV-30 | 轮后自动备份（§11.5）依赖 M4 备份模块，本期 `round_confirm` 不触发备份；备份落地后在 `src-tauri/src/round.rs` 事务外补调用 | `repo::round::confirm` | NFR-05 | 待 M4 |
+| PV-30 | 轮后自动备份（§11.5）依赖 M4 备份模块，本期 `round_confirm` 不触发备份；备份落地后在 `src-tauri/src/round.rs` 事务外补调用 | `repo::round::confirm` | NFR-05 | 已解决（2026-12-22，M4）：`round_confirm` 后自动备份 |
 | PV-31 | 未引入 lucky-canvas vendor：四种大屏模式（滚动/转盘/九宫格/老虎机）用 React+CSS 自实现，动画只用固定字符，不含名单；30fps/千人名单性能指标与 D5 降级未做实测（`simple` 属性已预留） | `ui/src/display/Stage.tsx` | §17.2、§19.6 | 已解决（2026-12-23）：大屏帧率 <24fps 自动切 D5 简化模式；真机帧率阈值待实测 |
 | PV-32 | 大屏/预览窗口不持有令牌：管理端经 `display://cfg` 事件推送完整状态，大屏窗口就绪时发 `display://ready` 请求补发；窗口创建失败返回 E6003，前端提示改用内嵌预览（D8 单窗口模式的简化版） | `src-tauri/src/round.rs`、`ui/src/pages/Display.tsx` | §10.2-F、D8 | 待验证 |
 | PV-33 | 冻结后被改为禁抽/回收站的人，抽取时仍会被剔除（事件里记录 excluded 数量）；冻结后新增的禁奖规则同样生效；冻结后新增内定规则会生效（内定读取活动当前规则，披露在事件里）。是否应在冻结后锁定策略请业务确认 | `repo::round::draw` | 公平性 F1/F3 | 已调整（2026-12-23）：冻结后（有进行中轮次时）禁止改动内定/禁止规则（E1005），状态改动仍在抽取时剔除 |
 | PV-34 | 候选人数少于本批人数时一律报 E4003（不做“能抽几个抽几个”）；每批自动裁剪为奖项剩余名额；补抽轮批量取 min(请求, 剩余名额) 且重复策略继承原轮 | `repo::round` | §9.2 | 待验证 |
 | PV-35 | 种子明文存于 `draw_round.seed`（本机 SQLite，未加密）；DTO 不含种子，轮次进入待确认后才通过 `fairness_verify` 公开。是否需用主密钥加密种子请评审 | `repo::round::freeze` | 红线 F1/T3 | 已调整（2026-12-23）：种子经主密钥 AES-256-GCM 封存；无密钥环时降级明文并在健康检查提示（见 PV-53） |
-| PV-36 | 卡方检验目前在 core 单元测试内（单抽 20000 次/100 人池、批量入选 10000 次/50 人池，α=0.001），尚未接入 CI 的独立统计任务；`draw_event_list` 需 `record:view`，`fairness_verify` 仅需登录态 | `core::draw::tests` | §19.2 | 待验证 |
+| PV-36 | 卡方检验目前在 core 单元测试内（单抽 20000 次/100 人池、批量入选 10000 次/50 人池，α=0.001），尚未接入 CI 的独立统计任务；`draw_event_list` 需 `record:view`，`fairness_verify` 仅需登录态 | `core::draw::tests` | §19.2 | 已解决（2026-12-23）：CI `quality` 任务以 release 执行 100 万人次卡方与抽奖性能预算 |
 | PV-37 | `backup:restore` 设为不可继承（最小权限），不再由 `backup:manage` 继承；与设计继承表不一致，操作员默认无恢复权限 | `core::permission` | 用户指示（最小权限） | 待验证 |
 | PV-38 | 弃奖名额语义：已弃奖记录仍占用名额；补抽轮（kind=1）可接管弃奖名额（`quota_left = 剩余 + 弃奖数`），普通轮仍按剩余 | `repo::round::quota_left` | PV-05 | 待验证 |
 | PV-39 | 弃奖使用权限 `record:forfeit`（设计写作 claim+void）；作废可作用于待领/已领/已弃，并释放名额 | `ipc::ops_cmds`、`repo::win` | §10 | 待验证 |
@@ -64,6 +64,10 @@
 | PV-56 | 审计不再记录参与者姓名/工号（仅实体 id），避免匿名化后审计残留个人信息；批量清除审计只记 id | `repo::participant` | 隐私/可追溯 | 待验证 |
 | PV-57 | 降级新空库兜底：库损坏且无任何有效备份时创建空库继续运行（旧损坏文件保留改名），RecoverNote 红色提示；风险：用户可能忽略提示 | `repo::sys::open_with_recovery` | 核心业务可用性 | 待验证 |
 | PV-58 | 原生对话框能力（另存为/选目录/致命错误框）依赖 `tauri-plugin-dialog`；浏览器下载作回退；macOS/Linux 未实测 | `src-tauri::main`、`ui/utils/files` | 跨平台 | 待真机验证 |
+| PV-59 | 安装包未做代码签名/公证（需购买 Windows 代码签名证书、Apple 开发者账号） | `release.yml` | 分发体验 | 待业务决策 |
+| PV-60 | 设计 §19.5 的 Playwright 端到端冒烟未建（需模拟 Tauri IPC）；现以 repo/ipc 闭环测试覆盖业务链路，界面靠真机 UAT | `ui` | 界面回归 | 待实现（实测后） |
+| PV-61 | 运行日志（§13）只记事件名、错误码、实体 id，**不记错误文案与审计明细**（比设计样例更保守，保护业务内容） | `ipc::runlog` | 排障信息量 | 待验证 |
+| PV-62 | 发版采用“草稿 Release”，由人工确认后发布（设计为打标签直接发布） | `release.yml` | 发版流程 | 待验证 |
 
 ## 已决事项（留档）
 

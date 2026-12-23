@@ -84,6 +84,42 @@ pub fn append(conn: &Connection, ev: &NewAudit<'_>) -> Result<i64> {
     Ok(seq)
 }
 
+/// 审计记录摘要（运行日志镜像用，**不含 detail**）。
+pub struct AuditBrief {
+    pub seq: i64,
+    pub username: String,
+    pub action: String,
+    pub target_type: String,
+    pub target_id: String,
+}
+
+/// 末尾序号；空表为 0。
+pub fn last_seq(conn: &Connection) -> Result<i64> {
+    Ok(
+        conn.query_row("SELECT COALESCE(MAX(seq),0) FROM audit_log", [], |r| {
+            r.get(0)
+        })?,
+    )
+}
+
+/// 序号大于 `after` 的记录摘要，按序号升序，最多 `limit` 条。
+pub fn brief_after(conn: &Connection, after: i64, limit: i64) -> Result<Vec<AuditBrief>> {
+    let mut st = conn.prepare(
+        "SELECT seq, username, action, target_kind, target_id FROM audit_log
+         WHERE seq > ?1 ORDER BY seq LIMIT ?2",
+    )?;
+    let rows = st.query_map(params![after, limit], |r| {
+        Ok(AuditBrief {
+            seq: r.get(0)?,
+            username: r.get(1)?,
+            action: r.get(2)?,
+            target_type: r.get(3)?,
+            target_id: r.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+}
+
 /// 全量校验审计链（`audit_verify_chain` 命令的数据层实现）。
 pub fn verify_all(conn: &Connection) -> Result<ChainReport> {
     let genesis = ensure_genesis(conn)?;

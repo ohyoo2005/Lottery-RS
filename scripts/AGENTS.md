@@ -12,3 +12,4 @@
 
 ## PV 加固轮（2026-12-23）
 `redline-grep.sh` 规则不变；测试中故意改 `audit_log` 须标 `redline-ok`。下一轮在此目录补发版/打包辅助脚本（CI 轮次）。
+- `check-bundle-size.sh`：前端 JS gzip 合计 ≤900KB（CI 执行）。

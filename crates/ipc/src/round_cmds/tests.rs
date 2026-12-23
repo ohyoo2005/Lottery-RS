@@ -121,7 +121,10 @@ fn req(f: &Fx) -> UpsertReq {
 #[test]
 fn auditor_is_denied_and_bad_token_is_e1002() {
     let f = fx();
-    assert_eq!(code(round_list(&f.s, &f.aud, f.a, T)), "E1003");
+    // 审计员可只读回看轮次与名单，但不能操作
+    ok(round_list(&f.s, &f.aud, f.a, T));
+    let acts = ok(history_activities(&f.s, &f.aud, T));
+    assert_eq!(acts.as_array().unwrap().len(), 1);
     assert_eq!(code(round_upsert(&f.s, &f.aud, req(&f), T)), "E1003");
     assert_eq!(code(round_draw(&f.s, &f.aud, 1, T)), "E1003");
     assert_eq!(code(display_state_get(&f.s, &f.aud, f.a, T)), "E1003");
