@@ -17,7 +17,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
 
 jobs:
   build:
@@ -50,6 +49,12 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
         working-directory: ui
+      - name: 确定版本号（标签优先，否则取 tauri.conf.json）
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then v="${GITHUB_REF_NAME#v}"
+          else v="$(node -p "require('./src-tauri/tauri.conf.json').version")"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
       - name: 构建安装包
         run: npx --prefix ui tauri build ${{ matrix.args }}
 
@@ -57,7 +62,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $v = "$env:VERSION".TrimStart('v')
+          $v = $env:VERSION
           New-Item -ItemType Directory -Force out, portable | Out-Null
           Copy-Item target/release/bundle/nsis/*.exe "out/LotteryRS-Setup-$v-x64.exe"
           Copy-Item target/release/lottery-rs.exe portable/
@@ -66,14 +71,14 @@ jobs:
       - name: 组装产物（macOS）
         if: runner.os == 'macOS'
         run: |
-          v="${VERSION#v}"; b=target/universal-apple-darwin/release/bundle
+          v="$VERSION"; b=target/universal-apple-darwin/release/bundle
           mkdir -p out
           cp "$b"/dmg/*.dmg "out/LotteryRS-$v-macos-universal.dmg"
           ditto -c -k --keepParent "$b/macos/LotteryRS.app" "out/LotteryRS-Portable-$v-macos-universal.zip"
       - name: 组装产物（Linux）
         if: runner.os == 'Linux'
         run: |
-          v="${VERSION#v}"; b=target/release/bundle
+          v="$VERSION"; b=target/release/bundle
           mkdir -p out portable
           cp "$b"/deb/*.deb "out/LotteryRS-$v-linux-amd64.deb"
           cp "$b"/rpm/*.rpm "out/LotteryRS-$v-linux-x86_64.rpm"
