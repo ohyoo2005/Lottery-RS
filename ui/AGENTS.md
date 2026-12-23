@@ -17,5 +17,28 @@
 ## 命令
 `npm run typecheck | lint | test | build`；开发 `npm run dev`（Tauri 固定端口 1420）。
 
-## 现状（M0）
-Vite + React + antd `zh_CN` 骨架；`api/envelope.ts`（含单测）、`api/client.ts`；`App.tsx` 调用 `app_hello_cmd` 验证 IPC。
+## 现状（M1）
+启动流程（`App.tsx`）：启动信息 → 首次运行凭据展示 → 恢复码 → 登录 → 强制改密 → 主页壳。`api/session.ts` 令牌与有效权限**仅内存**；`can(perm)` 只做集合判断（继承由后端展开）。`src/gen/` 由 `gen_constants` 生成。
+前端不得自行实现权限继承、错误文案等业务规则：错误文案直接展示后端 `msg`。
+
+## M2 新增
+- `src/api/prep.ts`：筹备类命令的类型化封装（令牌显式传入；xlsx/图片 base64）。新增后端命令必须同步此文件。
+- `src/pages/`：Participants / Prizes / Activities（含奖项绑定、名单池、策略三个标签页）/ Settings / Dicts / Sensitive / Help；`Home.tsx` 按**有效权限**过滤菜单，页面用 `React.lazy` 按需加载（前端 JS 预算 gzip ≤900KB）。
+- `src/api/theme.ts` 是主题**单写者**：设置页保存、登录后加载都走 `applyTheme`，`main.tsx` 的 `ConfigProvider` 订阅（§16.2）。
+- `src/api/idle.ts`：空闲锁屏（PV-13）；`src/utils/`：文件下载/base64、图片压缩（≤64KB）、`usePagedList`/`act`/`showError`。
+- 设置页的取值范围只是输入提示，**以后端 `core::settings` 为准**；错误一律展示后端 `msg`（红线 U1/U2）。
+- 无 jsdom：当前只测纯函数（`utils`、`api`）；页面级交互测试随 M3 引入 testing-library 后补。
+
+## M3 新增
+`display/Stage.tsx` 是大屏与预览**唯一**的舞台组件（红线 U3，有源码级测试）；动画禁止 `Math.random`。`pages/Display.tsx` 为大屏窗口页，数据来自 `display://cfg` 事件。
+
+## M4 新增
+`pages/{Records,Audit,Ops}.tsx` + `api/ops.ts`。恢复成功后必须重新登录（会话随备份回退）；危险操作（恢复/重置）一律要求键入确认词且文案含下一步。
+
+## M5 新增
+`pages/Migrate.tsx`（先预检后正式迁移）、`api/m5.ts`；`Home.tsx` 含隐私声明闸门与 `system://degraded` 横幅；`Lottery.tsx` 含 D11 恢复向导（不得自动处理未完成轮次）。
+
+## PV 加固轮新增（2026-12-23）
+- 页面：`Users`（账号与角色，用 `PERMISSION_LABELS`）、`StyleTab`（大屏样式）、Migrate 高级项（盐/迭代次数）、Ops 选择目录。
+- `utils/files.downloadBase64` 优先原生另存为，失败回退浏览器下载；`Stage` 帧率低自动简化模式。
+- `Home` 把 `sysAlerts` 并入降级横幅。仍禁止 localStorage 存业务数据、禁止 `Math.random()`。

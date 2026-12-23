@@ -9,3 +9,6 @@
 - 新增红线规则必须同时做一次“故意违规 → 脚本失败”的负向验证。
 - 豁免只允许行内 `redline-ok` 标注，且须在评审中说明理由。
 - 生产代码 `unwrap/expect` 不在此扫描，由 workspace clippy lint 强制。
+
+## PV 加固轮（2026-12-23）
+`redline-grep.sh` 规则不变；测试中故意改 `audit_log` 须标 `redline-ok`。下一轮在此目录补发版/打包辅助脚本（CI 轮次）。

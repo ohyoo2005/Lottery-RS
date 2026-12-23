@@ -1,0 +1,293 @@
+{
+  "errors": [
+    {
+      "code": "E1001",
+      "name": "InvalidParam",
+      "msg": "参数填写有误，请按提示修改后重新提交。"
+    },
+    {
+      "code": "E1002",
+      "name": "SessionExpired",
+      "msg": "登录已失效，请重新登录。"
+    },
+    {
+      "code": "E1003",
+      "name": "PermissionDenied",
+      "msg": "当前账号没有该操作权限，请联系管理员开通。"
+    },
+    {
+      "code": "E1004",
+      "name": "NotFound",
+      "msg": "该记录不存在或已被删除，请刷新列表后重试。"
+    },
+    {
+      "code": "E1005",
+      "name": "StateConflict",
+      "msg": "当前状态不允许此操作，请刷新页面查看最新状态。"
+    },
+    {
+      "code": "E1006",
+      "name": "ConfirmMismatch",
+      "msg": "确认文本不匹配，请重新输入后再试。"
+    },
+    {
+      "code": "E1007",
+      "name": "DiskFull",
+      "msg": "磁盘空间不足，请清理磁盘后重试。"
+    },
+    {
+      "code": "E1008",
+      "name": "IoFailure",
+      "msg": "文件读写失败，请检查存储设备或权限后重试。"
+    },
+    {
+      "code": "E2001",
+      "name": "BadCredentials",
+      "msg": "用户名或密码错误，请检查后重新输入。"
+    },
+    {
+      "code": "E2002",
+      "name": "AccountLocked",
+      "msg": "账号已被临时锁定，请等待解锁时间后再试。"
+    },
+    {
+      "code": "E2003",
+      "name": "PasswordExpired",
+      "msg": "密码已过期，请先修改密码。"
+    },
+    {
+      "code": "E2004",
+      "name": "AccountDisabled",
+      "msg": "账号已停用，请联系管理员。"
+    },
+    {
+      "code": "E2005",
+      "name": "MustChangePwd",
+      "msg": "首次登录需要修改密码，请先完成改密。"
+    },
+    {
+      "code": "E3001",
+      "name": "ImportColMissing",
+      "msg": "导入模板缺少必需列，请下载最新模板后重新填写。"
+    },
+    {
+      "code": "E3002",
+      "name": "ImportRowInvalid",
+      "msg": "部分行数据不合法，请下载错误行文件修正后重新导入。"
+    },
+    {
+      "code": "E3003",
+      "name": "DuplicateStaffNo",
+      "msg": "存在重复工号，请核对名单，或选择“覆盖更新”后重试。"
+    },
+    {
+      "code": "E3004",
+      "name": "ImportTooLarge",
+      "msg": "单次导入行数超出上限，请拆分文件后分批导入。"
+    },
+    {
+      "code": "E3005",
+      "name": "ImportBadFormat",
+      "msg": "文件格式不支持，请使用 .xlsx 文件。"
+    },
+    {
+      "code": "E3006",
+      "name": "PhotoInvalid",
+      "msg": "图片过大或已损坏，请压缩或更换图片后重新上传。"
+    },
+    {
+      "code": "E4001",
+      "name": "RoundNotFrozen",
+      "msg": "本轮尚未冻结名单池，请先执行“准备”步骤。"
+    },
+    {
+      "code": "E4002",
+      "name": "PoolTooSmall",
+      "msg": "名单池人数不足，请减少本轮名额或补充名单。"
+    },
+    {
+      "code": "E4003",
+      "name": "RepeatPolicy",
+      "msg": "重复中奖策略冲突，请调整策略或放行部分人员。"
+    },
+    {
+      "code": "E4004",
+      "name": "IllegalTransition",
+      "msg": "轮次状态不允许此操作，请刷新轮次状态后重试。"
+    },
+    {
+      "code": "E4005",
+      "name": "QuotaFull",
+      "msg": "该奖项名额已满，请结束本轮。"
+    },
+    {
+      "code": "E4006",
+      "name": "ActivityInactive",
+      "msg": "活动未激活或已结束，请先激活活动。"
+    },
+    {
+      "code": "E4007",
+      "name": "NoEligible",
+      "msg": "名单池中没有可抽取人员（均为禁抽或禁奖），请调整名单或规则。"
+    },
+    {
+      "code": "E4008",
+      "name": "PoolMismatch",
+      "msg": "名单池与冻结快照不一致，已暂停抽奖，请立即联系审计人员核查。"
+    },
+    {
+      "code": "E4009",
+      "name": "AlreadyClaimed",
+      "msg": "该奖品已被核销，请核对已核销时间与核验人。"
+    },
+    {
+      "code": "E4010",
+      "name": "RedrawBroken",
+      "msg": "补抽轮的溯源关系已断裂，无法创建补抽轮。"
+    },
+    {
+      "code": "E5001",
+      "name": "BackupCorrupt",
+      "msg": "备份文件校验失败，请更换备份文件后重试。"
+    },
+    {
+      "code": "E5002",
+      "name": "BackupVersion",
+      "msg": "备份版本与当前程序不兼容，请核对两侧版本后重试。"
+    },
+    {
+      "code": "E5003",
+      "name": "KeyUnavailable",
+      "msg": "主密钥不可用，请输入恢复码恢复密钥保护。"
+    },
+    {
+      "code": "E5004",
+      "name": "DecryptFailed",
+      "msg": "部分字段解密失败，已显示掩码，请重新导入对应手机号。"
+    },
+    {
+      "code": "E5005",
+      "name": "DbCorrupt",
+      "msg": "数据库文件损坏，系统将自动尝试从最近备份恢复。"
+    },
+    {
+      "code": "E5006",
+      "name": "AuditAppendOnly",
+      "msg": "审计日志只增不改，该操作已被拒绝，请上报开发人员。"
+    },
+    {
+      "code": "E5007",
+      "name": "RecoveryCodeBad",
+      "msg": "恢复码校验失败，请核对后重试。"
+    },
+    {
+      "code": "E5008",
+      "name": "AuditChainBroken",
+      "msg": "审计哈希链校验发现断裂，请保护现场并联系审计人员。"
+    },
+    {
+      "code": "E5009",
+      "name": "RestoreFailed",
+      "msg": "备份恢复中途失败，系统已回滚到恢复前状态，请更换备份后重试。"
+    },
+    {
+      "code": "E6001",
+      "name": "DbOpenFailed",
+      "msg": "数据库打开失败，请检查文件是否被占用或权限不足。"
+    },
+    {
+      "code": "E6002",
+      "name": "MigrationFailed",
+      "msg": "数据库升级失败，已阻止启动，请使用最近一次备份恢复。"
+    },
+    {
+      "code": "E6003",
+      "name": "WindowFailed",
+      "msg": "窗口通信失败，请重启应用后重试。"
+    },
+    {
+      "code": "E6004",
+      "name": "RenderDegraded",
+      "msg": "已启用简易动画模式以保证大屏流畅，可在设置中调整。"
+    }
+  ],
+  "permissions": [
+    "lottery:draw",
+    "lottery:control",
+    "display:control",
+    "prize:manage",
+    "prize:create",
+    "prize:edit",
+    "prize:delete",
+    "participant:manage",
+    "participant:create",
+    "participant:edit",
+    "participant:delete",
+    "participant:import",
+    "participant:export",
+    "record:view",
+    "record:export",
+    "record:claim",
+    "record:void",
+    "record:forfeit",
+    "activity:create",
+    "activity:edit",
+    "activity:delete",
+    "activity:draw",
+    "activity:export",
+    "activity:archive",
+    "strategy:config",
+    "strategy:edit",
+    "strategy:fixed",
+    "user:manage",
+    "user:create",
+    "user:edit",
+    "user:delete",
+    "user:reset",
+    "role:manage",
+    "role:view",
+    "backup:manage",
+    "backup:export",
+    "backup:restore",
+    "backup:clear",
+    "system:reset",
+    "system:setting",
+    "setting:edit",
+    "dict:manage",
+    "dict:edit",
+    "sensitive:manage",
+    "sensitive:edit",
+    "help:edit",
+    "menu:manage",
+    "log:view",
+    "audit:verify",
+    "ops:view",
+    "ops:operate",
+    "export:plain_phone",
+    "migrate:run"
+  ],
+  "non_inheritable_permissions": [
+    "record:claim",
+    "record:void",
+    "record:forfeit",
+    "export:plain_phone",
+    "strategy:fixed",
+    "system:reset",
+    "backup:clear",
+    "backup:restore"
+  ],
+  "limits": {
+    "max_import_rows": 20000,
+    "max_photo_kb": 64,
+    "max_batch": 100,
+    "weight_min": 1,
+    "weight_max": 10,
+    "pwd_min_length": 8,
+    "login_fail_lock_count": 5,
+    "login_fail_lock_secs": 600,
+    "session_ttl_ms": 43200000,
+    "claim_code_len": 8,
+    "claim_code_alphabet": "ABCDEFHJKLMNPQRSTUVWXY23456789",
+    "algo_ver": "v1-fisher-yates-chacha20"
+  }
+}

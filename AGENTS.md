@@ -55,10 +55,12 @@ bash scripts/redline-grep.sh
 cargo fmt --all -- --check
 cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings
 cargo test --workspace --exclude lottery-rs
+cargo run -q -p lottery-core --example gen_constants -- --check   # 前端常量与 Rust 源一致
+cargo clippy -p lottery-rs --all-targets -- -D warnings            # Tauri 壳（需 Linux 系统依赖，见 src-tauri/AGENTS.md）
 cd ui && npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，默认排除；Windows 上用 `cargo check -p lottery-rs`，CI 的 `desktop` 任务会编译它。
+`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，`default-members` 默认排除，需显式 `-p lottery-rs`；CI 的 `shell`（Linux clippy）与 `desktop`（Windows 编译）任务覆盖它。
 
 ## 7. CI/CD
 
@@ -69,3 +71,14 @@ cd ui && npm run typecheck && npm run lint && npm test && npm run build
 ## 8. 不确定时怎么办
 
 设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5 / lucky-canvas），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。
+
+## 9. 当前状态（PV 加固轮，2026-12-23）
+
+M0–M5 功能已齐，本轮完成 PV 加固与业务闭环（见 `worklog.md`、`docs/design/pending-validation.md`、`docs/降级矩阵.md`、`docs/扩展设计.md`）。关键新增约定：
+- **迁移 V3**（`archived_at`、`pwd_changed_at`）已是已发布迁移，**勿改**，V1/V2/V3 均冻结。
+- **复算快照 pool-v2**：`member_hash` 仅含 `id|weight`，不含工号/姓名；匿名化同时清 `pool_member`。
+- **审计明细禁止出现**：手机号、姓名、工号、敏感词、口令（只记实体 id）。
+- **种子封存**：`round::set_seed_key` 由 `ipc::boot` 装载，无密钥环时降级明文。
+- **账号/角色管理**已具备（`repo::users`、`ipc::admin_cmds`）：不可越权授权，最后管理员/自身受保护。
+- **降级**：库损坏无备份→新空库；备份冗余 `data.backup_mirror_dir`；磁盘守卫覆盖抽取/导入/迁移。
+- 下一轮：CI/GitHub Actions 与多平台打包；之后为真机实测。

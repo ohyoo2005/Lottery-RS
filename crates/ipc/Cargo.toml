@@ -7,9 +7,17 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+data-encoding = "2.11.1"
+hex = "0.4.3"
+sha2 = "0.10.9"
 lottery-core = { path = "../core" }
+lottery-repo = { path = "../repo" }
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile = "3"

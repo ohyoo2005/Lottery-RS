@@ -5,7 +5,20 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod activity;
+pub mod audit;
 pub mod constants;
+pub mod crypto;
+pub mod draw;
 pub mod error;
+pub mod keystore;
+pub mod password;
+pub mod permission;
+pub mod roster;
+pub mod sanitize;
+pub mod session;
+pub mod settings;
+pub mod style;
+pub mod xlsx;
 
 pub use error::{CoreError, ErrorCode};

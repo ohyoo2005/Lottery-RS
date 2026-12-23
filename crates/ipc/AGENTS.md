@@ -10,8 +10,22 @@
 - 命令 panic 由边界 `catch_unwind` 捕获并转 E6003，进程不崩（§11.3）。
 
 ## 现状（M0）
-已有：`envelope.rs`（`ApiResponse`）、`app_hello`（连通性命令）。
-待做：按里程碑逐组接入 §10.2 的 A–L 组命令；权限守卫；事件广播。
+已有：`envelope.rs`、`guard.rs`（`authorize` 会话+权限守卫、`run` panic 兜底、`lock_db`）、`auth_cmds.rs`（A 组 auth_*）、`boot.rs`（启动编排、`key_recover`、一次性机密）。
+M2 新增：`prep_cmds`（名单/奖项/活动/策略/设置/字典/敏感词/帮助，47 个命令；权限按 §10.2 逐条守卫；二进制 base64 进出）。新增命令须同步：`src-tauri/src/prep.rs` 转发 + `main.rs` handler 注册 + `ui/src/api/prep.ts`。
+待做：轮次/抽奖/大屏/核验/审计/备份/运维组命令；事件广播。
+
+**新增命令的固定写法**：`run(|| { let conn = lock_db(..)?; authorize(&conn, token, Access::Perm("x:y"), now)?; ...调 repo/core... })`。含机密的 DTO 必须手写 `Debug`。
 
 ## 测试
 每条 API 至少 1 正常 + 1 权限拒绝（E1003）+ 1 会话失效（E1002）用例（§19.4）。
+
+M3 新增：`round_cmds`。新增命令须同步 `src-tauri/src/round.rs`、`main.rs` handler、`ui/src/api/round.ts`。
+
+M4 新增：`ops_cmds`（中奖/审计/备份/运维）。新增命令须同步 `src-tauri/src/ops.rs`、`main.rs` handler、`ui/src/api/ops.ts`；写盘类命令走 `disk_guard`（D2）。
+
+M5 新增：`m5_cmds`（隐私/匿名化/数据浏览/迁移/关于）。新增命令同步 `src-tauri/src/m5.rs`、`main.rs`、`ui/src/api/m5.ts`。
+
+## PV 加固轮新增（2026-12-23）
+- `admin_cmds`：账号/角色命令（`user:manage/create/edit/reset/delete`、`role:view/manage`），创建/重置只返回一次性初始密码，禁止写日志。
+- `AppState.alerts` + `push_alert`；`ops_cmds::auto_backup_if_stale`、`sys_alerts`、`sys_alerts_clear`。
+- `m5_cmds`：`write_export`（私有权限）、`app_about` 流式 SHA-256、`migrate_from_v1` 带 `LegacyOpts` 与磁盘守卫；`round_cmds::disk_guard` 为公开函数，导入/迁移同样调用。
