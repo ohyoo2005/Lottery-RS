@@ -18,6 +18,8 @@ pub enum Access<'a> {
     Session,
     /// 已登录、已完成强制改密，且具备指定权限码（含继承规则）。
     Perm(&'a str),
+    /// 同 `Perm`，但具备其中任一权限即可（只读回看类命令：控制台与审计员共用）。
+    AnyPerm(&'a [&'a str]),
 }
 
 /// 校验令牌并按访问级别放行。
@@ -29,12 +31,17 @@ pub fn authorize(
     now: i64,
 ) -> Result<SessionCtx, CoreError> {
     let ctx = validate_session(conn, token, now)?;
-    if let Access::Perm(perm) = access {
+    let required: &[&str] = match &access {
+        Access::Session => &[],
+        Access::Perm(p) => std::slice::from_ref(p),
+        Access::AnyPerm(p) => p,
+    };
+    if let Some(first) = required.first() {
         if ctx.user.must_change_pwd {
             return Err(CoreError::new(ErrorCode::MustChangePwd));
         }
-        if !has_permission(&ctx.permissions, perm) {
-            return Err(permission_denied(perm));
+        if !required.iter().any(|p| has_permission(&ctx.permissions, p)) {
+            return Err(permission_denied(first));
         }
     }
     Ok(ctx)
@@ -57,10 +64,25 @@ where
     T: Serialize,
     F: FnOnce() -> Result<T, CoreError>,
 {
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(r) => r.into(),
-        Err(_) => ApiResponse::err(&CoreError::new(ErrorCode::WindowFailed)),
+    let r = catch_unwind(AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err(CoreError::new(ErrorCode::WindowFailed)));
+    if let Err(e) = &r {
+        // 只记错误码：文案可能含业务内容
+        crate::runlog::write(
+            "WARN",
+            "command_error",
+            serde_json::json!({"code": e.code.code()}),
+            now_ms(),
+        );
     }
+    r.into()
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// 取库连接锁；中毒视为内部通信故障。

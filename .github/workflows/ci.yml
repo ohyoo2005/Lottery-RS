@@ -18,14 +18,14 @@ jobs:
     name: 红线扫描
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bash scripts/redline-grep.sh
 
   rust:
     name: Rust（fmt / clippy / test）
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -40,7 +40,7 @@ jobs:
     name: Tauri 壳（Linux clippy）
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: 安装 Tauri 2 系统依赖
         run: |
           sudo apt-get update
@@ -59,8 +59,8 @@ jobs:
       run:
         working-directory: ui
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -70,16 +70,39 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: 体积预算
+        run: bash ../scripts/check-bundle-size.sh
+      - name: 依赖漏洞检查
+        run: npm audit --audit-level=high
+
+  quality:
+    name: 覆盖率、公平性与性能
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: core 行覆盖率 ≥ 85%（NFR-08）
+        run: cargo llvm-cov -p lottery-core --summary-only --fail-under-lines 85
+      - name: 大样本卡方检验与抽奖性能预算（§19.2 / §19.6）
+        run: cargo test --release -p lottery-core -p lottery-repo -- --ignored --nocapture
 
   desktop:
-    name: Tauri 壳编译（Windows）
-    runs-on: windows-latest
+    name: Tauri 壳编译（${{ matrix.os }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     needs: [rust, ui]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -88,7 +111,4 @@ jobs:
         working-directory: ui
       - run: npm run build
         working-directory: ui
-      - name: 生成占位图标（正式图标就绪后改为提交 src-tauri/icons）
-        run: npx --prefix ui tauri icon ui/app-icon.png --output src-tauri/icons
-        if: hashFiles('src-tauri/icons/icon.ico') == ''
       - run: cargo check -p lottery-rs

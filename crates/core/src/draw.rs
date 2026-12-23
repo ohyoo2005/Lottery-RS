@@ -427,6 +427,27 @@ mod tests {
         assert!(chi < 148.2, "chi2={chi}");
     }
 
+    /// §19.2 全量版：10000 人池累计 100 万人次，每人中奖频次卡方检验（α=0.01）。
+    /// 耗时长，CI 用 `--release -- --ignored` 执行。
+    #[test]
+    #[ignore = "大样本，仅 release 下运行"]
+    fn uniformity_chi_square_full_scale() {
+        let n = 10_000usize;
+        let p = pool(n as i64);
+        let mut cnt = vec![0f64; n];
+        for t in 0..10_000u64 {
+            let mut s = [0u8; 32];
+            s[..8].copy_from_slice(&(t + 7_000_000).to_le_bytes());
+            for x in pick(&s, 3, 0, &p, &[], 100) {
+                cnt[(x.participant_id - 1) as usize] += 1.0;
+            }
+        }
+        let e = 1_000_000f64 / n as f64;
+        let chi: f64 = cnt.iter().map(|c| (c - e) * (c - e) / e).sum();
+        // df=9999，α=0.01 临界值≈10330
+        assert!(chi < 10_330.0, "chi2={chi}");
+    }
+
     /// 位置无偏：批量抽 5 人，每个人入选概率应约等于 5/50。
     #[test]
     fn batch_inclusion_is_uniform() {

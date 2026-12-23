@@ -42,3 +42,4 @@
 - 页面：`Users`（账号与角色，用 `PERMISSION_LABELS`）、`StyleTab`（大屏样式）、Migrate 高级项（盐/迭代次数）、Ops 选择目录。
 - `utils/files.downloadBase64` 优先原生另存为，失败回退浏览器下载；`Stage` 帧率低自动简化模式。
 - `Home` 把 `sysAlerts` 并入降级横幅。仍禁止 localStorage 存业务数据、禁止 `Math.random()`。
+- 新页面：`Dashboard`（首页）、`QuickRegister`（现场登记）、`History`（抽奖回看）。

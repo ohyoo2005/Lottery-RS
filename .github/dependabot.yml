@@ -1,11 +1,16 @@
 version: 2
+# 大版本升级会改变行为或要求改代码，需要人工规划，不自动开 PR（安全告警修复不受此限制）。
 updates:
   - package-ecosystem: cargo
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
   - package-ecosystem: npm
     directory: /ui
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }

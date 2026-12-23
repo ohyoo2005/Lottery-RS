@@ -29,3 +29,5 @@ M5 新增：`m5_cmds`（隐私/匿名化/数据浏览/迁移/关于）。新增�
 - `admin_cmds`：账号/角色命令（`user:manage/create/edit/reset/delete`、`role:view/manage`），创建/重置只返回一次性初始密码，禁止写日志。
 - `AppState.alerts` + `push_alert`；`ops_cmds::auto_backup_if_stale`、`sys_alerts`、`sys_alerts_clear`。
 - `m5_cmds`：`write_export`（私有权限）、`app_about` 流式 SHA-256、`migrate_from_v1` 带 `LegacyOpts` 与磁盘守卫；`round_cmds::disk_guard` 为公开函数，导入/迁移同样调用。
+- `runlog`：运行日志（§13），只记事件名/错误码/实体 id；`guard` 自动记录命令错误码，审计摘要由壳层定时镜像。
+- `Access::AnyPerm` 用于只读回看（`history_activities`、`round_list`、`round_winners`）：审计员可看不可改。

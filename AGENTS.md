@@ -82,3 +82,8 @@ M0–M5 功能已齐，本轮完成 PV 加固与业务闭环（见 `worklog.md`�
 - **账号/角色管理**已具备（`repo::users`、`ipc::admin_cmds`）：不可越权授权，最后管理员/自身受保护。
 - **降级**：库损坏无备份→新空库；备份冗余 `data.backup_mirror_dir`；磁盘守卫覆盖抽取/导入/迁移。
 - 下一轮：CI/GitHub Actions 与多平台打包；之后为真机实测。
+
+## 10. CI 与发版（以本节为准，覆盖 §7 旧描述）
+- `ci.yml`：红线 / Rust / Tauri 壳 Linux clippy / 前端（含体积预算与 `npm audit`）/ 质量门禁（core 覆盖率 ≥85%、release 下 `--ignored` 卡方与性能）/ Windows 与 macOS 壳编译。
+- `release.yml`：Windows（NSIS + 绿色 zip）、macOS 通用（dmg + app zip）、Linux（deb/rpm/AppImage/tar.gz）+ `SHA256SUMS.txt`；`v*` 标签生成**草稿** Release。
+- 运行日志 `ipc::runlog`：禁止写错误文案、审计明细、个人信息。

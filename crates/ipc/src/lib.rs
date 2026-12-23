@@ -14,6 +14,7 @@ pub mod m5_cmds;
 pub mod ops_cmds;
 pub mod prep_cmds;
 pub mod round_cmds;
+pub mod runlog;
 
 pub use auth_cmds::AppState;
 pub use envelope::ApiResponse;

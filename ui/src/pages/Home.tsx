@@ -8,6 +8,9 @@ import { settingGet } from '../api/prep';
 import { getToken, can, setSession } from '../api/session';
 import { useIdle } from '../api/idle';
 import { applyTheme } from '../api/theme';
+const Dashboard = lazy(() => import('./Dashboard'));
+const History = lazy(() => import('./History'));
+const QuickRegister = lazy(() => import('./QuickRegister'));
 const Activities = lazy(() => import('./Activities'));
 const Dicts = lazy(() => import('./Dicts'));
 const Audit = lazy(() => import('./Audit'));
@@ -38,10 +41,12 @@ interface Page {
 
 const PAGES: Page[] = [
   { key: 'participants', label: '名单管理', perm: 'participant:manage', render: () => <Participants /> },
+  { key: 'quick', label: '现场登记', perm: 'participant:manage', render: () => <QuickRegister /> },
   { key: 'prizes', label: '奖项管理', perm: 'prize:manage', render: () => <Prizes /> },
   { key: 'activities', label: '活动管理', perm: 'lottery:control', render: () => <Activities /> },
   { key: 'lottery', label: '抽奖控制台', perm: 'lottery:control', render: () => <Lottery /> },
   { key: 'records', label: '中奖核验', perm: 'record:view', render: () => <Records /> },
+  { key: 'history', label: '抽奖回看', perm: 'record:view', render: () => <History /> },
   { key: 'audit', label: '审计日志', perm: 'log:view', render: () => <Audit /> },
   { key: 'ops', label: '运维与备份', perm: 'ops:view', render: () => <OpsPage /> },
   { key: 'users', label: '用户与角色', perm: 'user:manage', render: () => <Users /> },
@@ -55,7 +60,7 @@ const PAGES: Page[] = [
 /** 管理端外壳：按有效权限过滤菜单；空闲锁屏（PV-13）。 */
 export default function Home({ me, keyringDegraded, onLogout }: Props) {
   const pages = PAGES.filter((p) => !p.perm || can(p.perm));
-  const [key, setKey] = useState(pages[0]?.key ?? 'help');
+  const [key, setKey] = useState('home');
   const [idleMinutes, setIdleMinutes] = useState(30);
   const [locked, setLocked] = useState(false);
   const [needPrivacy, setNeedPrivacy] = useState(false);
@@ -79,13 +84,15 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
   }, []);
 
   useIdle(idleMinutes, () => setLocked(true), !locked);
-  const cur = pages.find((p) => p.key === key);
+  const home: Page = { key: 'home', label: '首页', render: () => <Dashboard entries={pages} onOpen={setKey} /> };
+  const menu = [home, ...pages];
+  const cur = menu.find((p) => p.key === key);
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Layout.Sider theme="light" width={188} style={{ borderRight: '1px solid #f0f0f0' }}>
         <Typography.Title level={5} style={{ padding: '16px 16px 8px', margin: 0 }}>年会抽奖系统</Typography.Title>
-        <Menu mode="inline" selectedKeys={[key]} onClick={(e) => setKey(e.key)} items={pages.map((p) => ({ key: p.key, label: p.label }))} />
+        <Menu mode="inline" selectedKeys={[key]} onClick={(e) => setKey(e.key)} items={menu.map((p) => ({ key: p.key, label: p.label }))} />
       </Layout.Sider>
       <Layout>
         <Layout.Header style={{ background: 'transparent', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f0f0f0' }}>
