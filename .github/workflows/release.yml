@@ -1,7 +1,7 @@
 name: Release
 
 # 多平台打包（设计文档 §0.4 / §15.5）：安装包 + 绿色版 + SHA256SUMS。
-# 推送 v* 标签：构建并生成“草稿” Release，人工确认后发布。手动触发或改动打包配置的 PR：只产出 artifact。
+# 推送 v* 标签：构建并生成“草稿” Release，人工确认后发布（macOS 机器偶尔排不上队，重跑失败任务即可）。手动触发或改动打包配置的 PR：只产出 artifact。
 on:
   push:
     tags: ["v*"]
