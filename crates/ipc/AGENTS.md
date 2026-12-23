@@ -31,3 +31,7 @@ M5 新增：`m5_cmds`（隐私/匿名化/数据浏览/迁移/关于）。新增�
 - `m5_cmds`：`write_export`（私有权限）、`app_about` 流式 SHA-256、`migrate_from_v1` 带 `LegacyOpts` 与磁盘守卫；`round_cmds::disk_guard` 为公开函数，导入/迁移同样调用。
 - `runlog`：运行日志（§13），只记事件名/错误码/实体 id；`guard` 自动记录命令错误码，审计摘要由壳层定时镜像。
 - `Access::AnyPerm` 用于只读回看（`history_activities`、`round_list`、`round_winners`）：审计员可看不可改。
+
+## 实机反馈轮（2026-12-24）
+- `media_cmds`（`stage_assets_get` 免令牌；写需 `setting:edit`）、`diag`（`client_log` 免令牌且限量、`diag_export` 需 `ops:view`）。
+- `ops_cmds::data_reset` 需 `AdminProof`。

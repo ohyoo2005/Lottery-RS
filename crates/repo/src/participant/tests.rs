@@ -571,3 +571,21 @@ fn export_respects_filter() {
         "表头 + 1 行（回收站不导出）"
     );
 }
+
+/// docs/testdata 里发给用户的导入样例必须与当前校验规则一致。
+#[test]
+fn shipped_demo_rosters_match_the_validation_rules() {
+    let ok = include_bytes!("../../../../docs/testdata/roster-300.xlsx");
+    let bad = include_bytes!("../../../../docs/testdata/roster-errors.xlsx");
+    let mut c = db();
+    let opts = ImportOptions::default();
+    let rep = import(&mut c, WHO, Some(&KEY), ok, &opts, 1).unwrap();
+    assert_eq!((rep.inserted, rep.error_count), (300, 0));
+    let rep = import(&mut c, WHO, Some(&KEY), bad, &opts, 2).unwrap();
+    assert_eq!(
+        (rep.inserted, rep.error_count),
+        (1, 8),
+        "{:?}",
+        rep.error_rows
+    );
+}

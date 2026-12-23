@@ -38,3 +38,8 @@ M5 新增：`pii`（匿名化/保留期清除，审计不记姓名）、`dbview`
 - `backup`：`mirror_copy` 冗余副本、unix 0600；`legacy`：`LegacyOpts` 与 `detected` 探测报告。
 - `pii`：保留期以 `archived_at` 起算，匿名化同时清 `pool_member`；`participant` 审计不记姓名/工号。
 - 测试：`chaos_tests` 含真实 SIGKILL 子进程；`lifecycle_tests` 为全链路闭环（建→抽→领/弃→补抽→归档→清除→复算）。
+
+## 实机反馈轮（2026-12-24）
+- 迁移 **V4 `media_asset`**；`media` 仓储校验大小与文件头，审计只记类型与字节数。
+- `auth::verify_admin_password`：危险操作二次验证，与登录共用锁定计数。
+- 测试读取 `docs/testdata/` 样例，改校验规则时同步 `scripts/gen_testdata.py`。

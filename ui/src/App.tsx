@@ -7,6 +7,7 @@ import FirstRunNotice from './pages/FirstRunNotice';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Recovery from './pages/Recovery';
+import CloseConfirm from './components/CloseConfirm';
 
 const Display = lazy(() => import('./pages/Display'));
 
@@ -16,6 +17,15 @@ export default function App() {
   if (window.location.hash.startsWith('#/display') || window.location.hash.startsWith('#/preview')) {
     return <Suspense fallback={<Spin style={{ display: 'block', margin: '30vh auto' }} />}><Display /></Suspense>;
   }
+  return (
+    <>
+      <CloseConfirm />
+      <Main />
+    </>
+  );
+}
+
+function Main() {
   const [boot, setBoot] = useState<BootInfo | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);

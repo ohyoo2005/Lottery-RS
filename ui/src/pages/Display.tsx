@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
 import Stage from '../display/Stage';
+import StageControls from '../components/StageControls';
+import { stageAssetsGet, toggleFullscreen, windowFullscreen, type StageAssets } from '../api/shell';
 import type { DisplayState, Winner } from '../api/round';
 
 /**
@@ -10,22 +12,37 @@ import type { DisplayState, Winner } from '../api/round';
 export default function Display() {
   const [state, setState] = useState<DisplayState | null>(null);
   const [reveal, setReveal] = useState<Winner[] | null>(null);
+  const [assets, setAssets] = useState<StageAssets | null>(null);
+  const [muted, setMuted] = useState(false);
+  const isPreview = window.location.hash.startsWith('#/preview');
+
+  const loadAssets = useCallback(() => { stageAssetsGet().then(setAssets).catch(() => undefined); }, []);
 
   useEffect(() => {
+    loadAssets();
     const offs: Promise<() => void>[] = [
       listen<DisplayState>('display://cfg', (e) => setState(e.payload)),
+      listen('display://assets', loadAssets),
       listen<{ winners: Winner[] }>('draw://winners', (e) => setReveal(e.payload.winners)),
     ];
     void emit('display://ready', {});
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') void windowFullscreen(false).catch(() => undefined);
+      if (e.key === 'F11') { e.preventDefault(); void toggleFullscreen().catch(() => undefined); }
+    };
+    window.addEventListener('keydown', key);
     return () => {
       offs.forEach((p) => void p.then((f) => f()));
+      window.removeEventListener('keydown', key);
     };
-  }, []);
+  }, [loadAssets]);
 
-  if (!state) return <div style={{ color: '#fff', background: '#222', minHeight: '100vh', padding: 40 }}>等待管理端推送数据…</div>;
+  if (!state) return <div style={{ color: '#fff', background: '#222', height: '100vh', padding: 40, boxSizing: 'border-box' }}>等待管理端推送数据…</div>;
   return (
-    <div style={{ minHeight: '100vh', background: '#000', padding: 24 }}>
-      <Stage state={state} reveal={reveal} spinMs={3000} onDone={() => setReveal(null)} />
+    <div style={{ position: 'fixed', inset: 0, background: '#000' }}>
+      <Stage fill state={state} reveal={reveal} assets={assets} sound={!isPreview} muted={muted}
+        spinMs={Math.max(1, assets?.spinSecs ?? 4) * 1000} onDone={() => setReveal(null)} />
+      <StageControls muted={muted} onMute={() => setMuted((m) => !m)} />
     </div>
   );
 }

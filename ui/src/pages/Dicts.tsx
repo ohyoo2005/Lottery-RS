@@ -4,6 +4,8 @@ import type { ColumnsType } from 'antd/es/table';
 import { dictDelete, dictList, dictUpsert, type DictItem } from '../api/prep';
 import { can } from '../api/session';
 import { act, showError } from '../utils/useAsync';
+import { clientPager } from '../utils/pagination';
+import { cleanCode, cleanDictCode, cleanText, required } from '../utils/validators';
 
 export default function Dicts() {
   const [items, setItems] = useState<DictItem[]>([]);
@@ -32,7 +34,7 @@ export default function Dicts() {
         <Select allowClear placeholder="全部类型" style={{ width: 180 }} value={dtype} onChange={setDtype} options={types.map((t) => ({ value: t, label: t }))} />
         {edit && <Button type="primary" onClick={() => setEditing('new')}>新增字典项</Button>}
       </Space>
-      <Table<DictItem> rowKey="id" size="middle" pagination={false} columns={cols} dataSource={rows} />
+      <Table<DictItem> rowKey="id" size="middle" pagination={clientPager()} columns={cols} dataSource={rows} />
       {editing && <DictModal target={editing} defaultType={dtype} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );
@@ -45,10 +47,10 @@ function DictModal({ target, defaultType, onClose, onSaved }: { target: DictItem
     <Modal open title={isNew ? '新增字典项' : '编辑字典项'} okText="保存" cancelText="取消" onCancel={onClose} destroyOnClose
       onOk={async () => { const v = await form.validateFields(); if (await act(() => dictUpsert({ id: isNew ? undefined : target.id, dtype: v.dtype, code: v.code, name: v.name, sortOrder: v.sortOrder ?? 0, isEnabled: v.isEnabled }), '已保存。')) onSaved(); }}>
       <Form form={form} layout="vertical" initialValues={isNew ? { dtype: defaultType, sortOrder: 0, isEnabled: true } : target}>
-        <Form.Item name="dtype" label="类型（小写字母/数字/下划线）" rules={[{ required: true, message: '请填写类型' }]}><Input maxLength={32} /></Form.Item>
-        <Form.Item name="code" label="编码" rules={[{ required: true, message: '请填写编码' }]}><Input maxLength={32} /></Form.Item>
-        <Form.Item name="name" label="名称" rules={[{ required: true, message: '请填写名称' }]}><Input maxLength={50} /></Form.Item>
-        <Form.Item name="sortOrder" label="排序"><InputNumber precision={0} /></Form.Item>
+        <Form.Item name="dtype" label="类型（小写字母/数字/下划线）" rules={[required('类型')]} normalize={cleanCode}><Input maxLength={32} /></Form.Item>
+        <Form.Item name="code" label="编码" rules={[required('编码')]} normalize={cleanDictCode}><Input maxLength={32} /></Form.Item>
+        <Form.Item name="name" label="名称" rules={[required('名称')]} normalize={cleanText}><Input maxLength={50} /></Form.Item>
+        <Form.Item name="sortOrder" label="排序"><InputNumber min={0} max={9999} precision={0} /></Form.Item>
         <Form.Item name="isEnabled" label="启用" valuePropName="checked"><Switch /></Form.Item>
       </Form>
     </Modal>

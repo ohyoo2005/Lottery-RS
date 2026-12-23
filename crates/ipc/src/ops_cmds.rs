@@ -306,12 +306,20 @@ pub fn backup_prune(s: &AppState, token: &str, now: i64) -> ApiResponse<usize> {
     })
 }
 
+/// 数据重置的管理员确认信息（只在内存中使用，不落库、不记日志）。
+#[derive(serde::Deserialize)]
+pub struct AdminProof {
+    pub username: String,
+    pub password: String,
+}
+
 pub fn data_reset(
     s: &AppState,
     token: &str,
     scope: String,
     confirm_text: String,
     reason: String,
+    admin: AdminProof,
     now: i64,
 ) -> ApiResponse<i64> {
     run(|| {
@@ -319,6 +327,13 @@ pub fn data_reset(
         let scope = ResetScope::parse(&scope)?;
         let mut conn = lock_db(&s.db)?;
         let ctx = authorize(&conn, token, Access::Perm("system:reset"), now)?;
+        // 不可逆操作：权限之外还要管理员口令（口令不入日志与审计）
+        lottery_repo::auth::verify_admin_password(
+            &mut conn,
+            &admin.username,
+            &admin.password,
+            now,
+        )?;
         sys::data_reset(
             &mut conn,
             actor(&ctx),

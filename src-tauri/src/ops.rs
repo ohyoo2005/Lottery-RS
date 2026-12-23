@@ -179,8 +179,9 @@ pub fn data_reset(
     scope: String,
     confirm_text: String,
     reason: String,
+    admin: o::AdminProof,
 ) -> ApiResponse<i64> {
-    o::data_reset(&state, &token, scope, confirm_text, reason, now_ms())
+    o::data_reset(&state, &token, scope, confirm_text, reason, admin, now_ms())
 }
 
 #[tauri::command]

@@ -31,3 +31,8 @@ M5 新增：`crypto::legacy_decrypt_phone` 仅供迁移使用，禁止用于新�
 - `crypto`：`seal_secret/open_secret`（种子封存）、`legacy_decrypt_phone`（PBKDF2，迁移用）。
 - `password`：`Policy`/`validate_with`；`settings` 新增 `data.backup_mirror_dir`、`security.pwd_*`。
 - `gen_constants` 同时输出 `PERMISSION_LABELS`；改权限必须重新生成并提交 `ui/src/gen/`。
+
+## 实机反馈轮（2026-12-24）
+- `roster::{FORBIDDEN_TEXT_CHARS, has_forbidden_chars, is_valid_staff_no}` 是文本输入口径的权威，前端 `validators.ts` 须一致。
+- `settings` 新增 `display.sfx_enabled`、`display.sfx_theme`。
+- `crypto::legacy_derive_key`：批量迁移只派生一次密钥。

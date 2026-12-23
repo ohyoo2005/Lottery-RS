@@ -8,9 +8,11 @@
 pub mod admin_cmds;
 pub mod auth_cmds;
 pub mod boot;
+pub mod diag;
 pub mod envelope;
 pub mod guard;
 pub mod m5_cmds;
+pub mod media_cmds;
 pub mod ops_cmds;
 pub mod prep_cmds;
 pub mod round_cmds;

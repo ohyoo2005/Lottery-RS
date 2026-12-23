@@ -424,8 +424,13 @@ fn push_event(
 
 fn validate_round(name: &str, policy: i64, batch: i64) -> R<String> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > 60 {
-        return Err(invalid("轮次名称需为 1–60 个字，请修改后重新保存。"));
+    if name.is_empty()
+        || name.chars().count() > 60
+        || lottery_core::roster::has_forbidden_chars(name)
+    {
+        return Err(invalid(
+            "轮次名称需为 1–60 个字，且不能含 < > ; \" = 等符号，请修改后重新保存。",
+        ));
     }
     validate_repeat_policy(policy)?;
     if !(1..=lottery_core::constants::MAX_BATCH as i64).contains(&batch) {

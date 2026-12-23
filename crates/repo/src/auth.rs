@@ -497,6 +497,82 @@ pub(crate) fn create_user_unchecked(
     Ok(tx.last_insert_rowid())
 }
 
+/// 高危操作二次确认：必须给出一个启用中的 `admin` 角色账号的密码。
+///
+/// 与登录共用失败计数与锁定规则，避免成为不限次数的口令试探入口；失败同样写审计。
+pub fn verify_admin_password(
+    conn: &mut Connection,
+    username: &str,
+    password: &str,
+    now: i64,
+) -> R<()> {
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(dberr)?;
+    let outcome = verify_admin_in_tx(&tx, username, password, now)?;
+    tx.commit().map_err(dberr)?;
+    outcome
+}
+
+fn verify_admin_in_tx(tx: &Transaction<'_>, username: &str, password: &str, now: i64) -> R<R<()>> {
+    let name = clip(username.trim());
+    let reject = || {
+        CoreError::with_msg(
+            ErrorCode::BadCredentials,
+            "管理员账号或密码不正确，请核对后重试；该操作必须由管理员确认。",
+        )
+    };
+    let fail = |uid: Option<i64>, reason: &str| {
+        audit(
+            tx,
+            now,
+            uid,
+            &name,
+            "ADMIN_VERIFY_FAILED",
+            json!({"reason": reason}),
+        )
+    };
+    let Some(u) = find_user(tx, &name)? else {
+        let _ = verify_password(password, dummy_hash());
+        fail(None, "unknown_user")?;
+        return Ok(Err(reject()));
+    };
+    if let Some(left) = lock_remaining_ms(u.locked_until, now) {
+        fail(Some(u.id), "locked")?;
+        return Ok(Err(CoreError::with_msg(
+            ErrorCode::AccountLocked,
+            format!(
+                "该管理员账号已被临时锁定，请 {} 分钟后再试。",
+                minutes_ceil(left)
+            ),
+        )));
+    }
+    if !verify_password(password, &u.password_hash) {
+        let (failed, locked_until) = on_login_failure(u.failed_attempts, now);
+        tx.execute(
+            "UPDATE sys_user SET failed_attempts = ?1, locked_until = ?2, updated_at = ?3 WHERE id = ?4",
+            params![failed, locked_until, now, u.id],
+        )
+        .map_err(dberr)?;
+        fail(Some(u.id), "bad_password")?;
+        if locked_until.is_some() {
+            audit(tx, now, Some(u.id), &name, "ACCOUNT_LOCKED", json!({}))?;
+            return Ok(Err(CoreError::new(ErrorCode::AccountLocked)));
+        }
+        return Ok(Err(reject()));
+    }
+    if u.status == 0 || u.role_code != "admin" {
+        fail(Some(u.id), "not_admin")?;
+        return Ok(Err(reject()));
+    }
+    tx.execute(
+        "UPDATE sys_user SET failed_attempts = 0, locked_until = NULL WHERE id = ?1",
+        params![u.id],
+    )
+    .map_err(dberr)?;
+    Ok(Ok(()))
+}
+
 /// 首次运行：若没有任何用户，创建 `admin`（随机初始密码、首登强制改密）。
 ///
 /// 防锁死：若库里**只有** `admin`、从未登录过且仍待强制改密（说明用户没来得及记下初始密码就退出了），

@@ -180,14 +180,14 @@ mod tests {
         let mut c = db();
         let (a, pz, ap) = activity_with_prize(&mut c, 3);
         let ids: Vec<i64> = (0..6)
-            .map(|i| {
-                person(
-                    &mut c,
-                    &format!("E{i}"),
-                    if i == 0 { "<b>甲</b>" } else { "人" },
-                )
-            })
+            .map(|i| person(&mut c, &format!("E{i}"), "人"))
             .collect();
+        // 录入层已拒绝尖括号；这里直接改库，验证报告层自身仍会转义（纵深防御）
+        c.execute(
+            "UPDATE participant SET name='<b>甲</b>' WHERE id=?1",
+            rusqlite::params![ids[0]],
+        )
+        .unwrap();
         activity::pool_add(&mut c, WHO, a, Some(&ids), 1).unwrap();
         activity::set_status(&mut c, WHO, a, Action::Activate, 2).unwrap();
         rule::set(

@@ -7,6 +7,8 @@ mod m5;
 mod ops;
 mod prep;
 mod round;
+mod stage;
+mod window;
 
 use lottery_ipc::auth_cmds::{LoginArgs, LoginDto, MeDto};
 use lottery_ipc::boot::BootInfo;
@@ -141,9 +143,30 @@ async fn pick_folder(app: tauri::AppHandle) -> ApiResponse<Option<String>> {
     )
 }
 
+/// 任何线程的 panic 都记下源码位置（不记消息内容，其中可能含业务数据），方便按版本定位。
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let at = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_default();
+        lottery_ipc::runlog::write(
+            "ERROR",
+            "panic",
+            serde_json::json!({"at": at, "version": env!("CARGO_PKG_VERSION")}),
+            now_ms(),
+        );
+        previous(info);
+    }));
+}
+
 fn main() {
+    install_panic_hook();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(window::CloseGuard::default())
+        .on_window_event(window::on_window_event)
         .setup(|app| {
             let handle = app.handle().clone();
             let fatal = move |m: &str| -> ! { fatal_dialog(&handle, m) };
@@ -187,6 +210,7 @@ fn main() {
                 );
             }
             app.manage(state);
+            window::init_tray(app.handle());
             let m = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(5));
@@ -285,6 +309,17 @@ fn main() {
             round::draw_event_list,
             round::fairness_verify,
             round::window_open,
+            window::window_fullscreen,
+            window::window_is_fullscreen,
+            window::window_minimize,
+            window::window_to_tray,
+            window::app_exit,
+            window::display_present,
+            stage::stage_assets_get,
+            stage::media_set,
+            stage::media_remove,
+            stage::client_log,
+            stage::diag_export,
             prep::participant_page,
             prep::participant_get,
             prep::participant_upsert,

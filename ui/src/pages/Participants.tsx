@@ -13,6 +13,9 @@ import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import { dateStamp, downloadBase64, fileToBase64 } from '../utils/files';
 import { compressImage } from '../utils/image';
+import SearchBox from '../components/SearchBox';
+import { serverPager } from '../utils/pagination';
+import { cleanMultiline, cleanPhone, cleanStaffNo, cleanText, phoneRules, required, staffNoRules, tagRules } from '../utils/validators';
 import { bytesToBase64 } from '../utils/files';
 import { useEffect } from 'react';
 
@@ -26,8 +29,9 @@ export default function Participants() {
   const [filter, setFilter] = useState<ParticipantFilter>({});
   const [bin, setBin] = useState(false);
   const eff = { ...filter, status: bin ? 2 : filter.status };
-  const { data, loading, page, size, setPage, setSize, reload } = usePagedList(
+  const list = usePagedList(
     (f: ParticipantFilter, p, s) => participantPage(f, p, s), eff);
+  const { data, loading, setPage, reload } = list;
   const [sel, setSel] = useState<number[]>([]);
   const [types, setTypes] = useState<DictItem[]>([]);
   const [editing, setEditing] = useState<Participant | 'new' | null>(null);
@@ -74,8 +78,8 @@ export default function Participants() {
   return (
     <div>
       <Space wrap style={{ marginBottom: 12 }}>
-        <Input.Search allowClear placeholder="姓名 / 工号 / 部门" style={{ width: 220 }}
-          onSearch={(v) => { setPage(1); setFilter({ ...filter, keyword: v || undefined }); }} />
+        <SearchBox placeholder="姓名 / 工号 / 部门"
+          onSearch={(v) => { setPage(1); setFilter({ ...filter, keyword: v }); }} />
         <Select allowClear placeholder="人员类型" style={{ width: 120 }} value={filter.ptype}
           options={types.map((t) => ({ value: Number(t.code), label: t.name }))}
           onChange={(v) => { setPage(1); setFilter({ ...filter, ptype: v }); }} />
@@ -109,8 +113,7 @@ export default function Participants() {
       {bin && <Alert style={{ marginBottom: 12 }} type="info" showIcon message="回收站：已删除的人员可恢复；曾有中奖、名单快照或策略记录的人员不能彻底删除。" />}
       <Table<Participant> rowKey="id" size="middle" loading={loading} columns={cols} dataSource={data.items}
         rowSelection={{ selectedRowKeys: sel, onChange: (k) => setSel(k as number[]) }}
-        pagination={{ current: page, pageSize: size, total: data.total, showSizeChanger: true, showTotal: (n) => `共 ${n} 人`,
-          onChange: (p, s) => { setPage(p); setSize(s); } }} />
+        pagination={serverPager(list, '人')} />
       {editing && <EditModal target={editing} types={types} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} />}
       {importing && <ImportModal onClose={() => { setImporting(false); void reload(); }} />}
       <PurgeModal open={purging} ids={sel} onClose={() => setPurging(false)} onDone={() => { setPurging(false); setSel([]); void reload(); }} />
@@ -158,18 +161,18 @@ function EditModal({ target, types, onClose, onSaved }: {
       <Form form={form} layout="vertical" initialValues={isNew ? { ptype: 0, weight: 1, tags: [] } : {
         staffNo: target.staffNo, name: target.name, department: target.department, ptype: target.ptype,
         weight: target.weight, tags: target.tags, banned: target.status === 1 }}>
-        <Form.Item name="staffNo" label="工号" rules={[{ required: true, message: '请填写工号' }]}><Input maxLength={32} /></Form.Item>
-        <Form.Item name="name" label="姓名" rules={[{ required: true, message: '请填写姓名' }]}><Input maxLength={50} /></Form.Item>
-        <Form.Item name="department" label="部门"><Input maxLength={50} /></Form.Item>
+        <Form.Item name="staffNo" label="工号" rules={staffNoRules} normalize={cleanStaffNo}><Input maxLength={32} autoComplete="off" /></Form.Item>
+        <Form.Item name="name" label="姓名" rules={[required('姓名')]} normalize={cleanText}><Input maxLength={50} autoComplete="off" /></Form.Item>
+        <Form.Item name="department" label="部门" normalize={cleanText}><Input maxLength={50} autoComplete="off" /></Form.Item>
         <Form.Item name="ptype" label="人员类型">
           <Select options={types.filter((t) => t.isEnabled).map((t) => ({ value: Number(t.code), label: t.name }))} />
         </Form.Item>
-        <Form.Item name="phone" label="手机号" extra={isNew ? '选填，加密保存，界面仅显示掩码' : `当前：${target.phoneMask ?? '未填写'}；留空则保持不变`}>
-          <Input maxLength={20} placeholder="11 位大陆手机号" autoComplete="off" />
+        <Form.Item name="phone" label="手机号" rules={phoneRules} normalize={cleanPhone} extra={isNew ? '选填，加密保存，界面仅显示掩码' : `当前：${target.phoneMask ?? '未填写'}；留空则保持不变`}>
+          <Input type="tel" inputMode="numeric" placeholder="11 位大陆手机号" autoComplete="off" />
         </Form.Item>
         {!isNew && target.phoneMask && <Form.Item name="clearPhone" valuePropName="checked"><Checkbox>清除已保存的手机号</Checkbox></Form.Item>}
         <Form.Item name="weight" label="权重（1–10）"><InputNumber min={1} max={10} precision={0} /></Form.Item>
-        <Form.Item name="tags" label="标签"><Select mode="tags" tokenSeparators={[',', '，']} open={false} placeholder="输入后回车" /></Form.Item>
+        <Form.Item name="tags" label="标签" rules={tagRules}><Select mode="tags" maxCount={10} tokenSeparators={[',', '，']} open={false} placeholder="输入后回车" /></Form.Item>
         <Form.Item name="banned" valuePropName="checked"><Checkbox>禁抽（不参与任何抽奖）</Checkbox></Form.Item>
         {!isNew && (
           <Form.Item label="头像">
@@ -235,8 +238,8 @@ function PurgeModal({ open, ids, onClose, onDone }: { open: boolean; ids: number
       }}>
       <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`将永久删除 ${ids.length} 人，操作会写入审计日志。`} />
       <Form form={form} layout="vertical">
-        <Form.Item name="reason" label="删除理由" rules={[{ required: true, message: '请填写理由' }]}><Input.TextArea rows={2} maxLength={200} /></Form.Item>
-        <Form.Item name="confirm" label="请输入 DELETE 以确认" rules={[{ required: true, message: '请输入 DELETE' }]}><Input autoComplete="off" /></Form.Item>
+        <Form.Item name="reason" label="删除理由" rules={[required('理由')]} normalize={cleanMultiline}><Input.TextArea rows={2} maxLength={200} showCount /></Form.Item>
+        <Form.Item name="confirm" label="请输入 DELETE 以确认" rules={[{ required: true, message: '请输入 DELETE' }, { pattern: /^DELETE$/, message: '请输入大写的 DELETE' }]}><Input maxLength={6} autoComplete="off" /></Form.Item>
       </Form>
     </Modal>
   );

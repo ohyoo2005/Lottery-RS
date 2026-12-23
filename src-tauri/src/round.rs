@@ -10,7 +10,7 @@ use lottery_repo::round::{
     WinnerView,
 };
 use serde_json::json;
-use tauri::{AppHandle, Emitter, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use super::now_ms;
 
@@ -192,15 +192,16 @@ pub fn fairness_verify(
 
 /// 打开/聚焦大屏或预览窗口（§10.2-F）。失败返回 E6003，前端据此切“单窗口模式”（D8）。
 /// 大屏窗口不持有令牌：数据由管理端窗口经 `display://cfg` 事件推送。
+/// 大屏优先放到第二块屏幕，并以无标题栏全屏打开（窗口内按 Esc / F11 切换）。
+/// 必须是 async：Windows 上在同步命令里创建窗口会死锁。
 #[tauri::command]
-pub fn window_open(
+pub async fn window_open(
     app: AppHandle,
-    state: State<'_, AppState>,
     token: String,
     kind: String,
     activity_id: i64,
 ) -> ApiResponse<()> {
-    let denied = r::require_control(&state, &token, now_ms());
+    let denied = r::require_control(&app.state::<AppState>(), &token, now_ms());
     if !denied.is_ok() {
         return denied;
     }
@@ -214,22 +215,33 @@ pub fn window_open(
             ))
         }
     };
-    use tauri::Manager;
     if let Some(w) = app.get_webview_window(label) {
+        let _ = w.unminimize();
         let _ = w.set_focus();
         return ApiResponse::ok(());
     }
     let url = WebviewUrl::App(format!("index.html#/{label}?activity={activity_id}").into());
-    match WebviewWindowBuilder::new(&app, label, url)
+    let built = WebviewWindowBuilder::new(&app, label, url)
         .title(title)
         .inner_size(1280.0, 720.0)
-        .build()
-    {
-        Ok(_) => ApiResponse::ok(()),
-        Err(_) => ApiResponse::err(&lottery_core::CoreError::new(
+        .build();
+    let Ok(w) = built else {
+        return ApiResponse::err(&lottery_core::CoreError::new(
             lottery_core::ErrorCode::WindowFailed,
-        )),
+        ));
+    };
+    if label == "display" {
+        let primary = w.primary_monitor().ok().flatten();
+        let second = w.available_monitors().ok().and_then(|all| {
+            all.into_iter()
+                .find(|m| primary.as_ref().map(|p| p.position()) != Some(m.position()))
+        });
+        if let Some(m) = second {
+            let _ = w.set_position(*m.position());
+        }
+        let _ = w.set_fullscreen(true);
     }
+    ApiResponse::ok(())
 }
 
 /// 确认有效：事务提交后再做轮后自动备份（§11.5）；备份失败只广播 `system://degraded`，不影响已确认的结果（D10）。

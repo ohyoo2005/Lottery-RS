@@ -33,7 +33,7 @@ export default function ChangePassword({ token, onChanged }: Props) {
       </Typography.Paragraph>
       <Form layout="vertical" onFinish={submit} autoComplete="off">
         <Form.Item label="当前密码（初始密码）" name="old" rules={[{ required: true, message: '请输入当前密码' }]}>
-          <Input.Password autoFocus />
+          <Input.Password autoFocus maxLength={128} />
         </Form.Item>
         <Form.Item
           label="新密码"
@@ -43,7 +43,7 @@ export default function ChangePassword({ token, onChanged }: Props) {
             { min: LIMITS.pwdMinLength, message: `至少 ${LIMITS.pwdMinLength} 位` },
           ]}
         >
-          <Input.Password />
+          <Input.Password maxLength={128} />
         </Form.Item>
         <Form.Item
           label="确认新密码"
@@ -59,7 +59,7 @@ export default function ChangePassword({ token, onChanged }: Props) {
             }),
           ]}
         >
-          <Input.Password />
+          <Input.Password maxLength={128} />
         </Form.Item>
         {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
         <Button type="primary" htmlType="submit" block loading={busy}>

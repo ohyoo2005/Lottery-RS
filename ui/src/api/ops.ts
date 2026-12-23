@@ -121,8 +121,8 @@ export const backupVerify = (id?: number, filePath?: string, passphrase?: string
 export const backupRestore = (filePath: string, passphrase: string | undefined, confirmText: string) =>
   c<{ schemaVersion: number; protectBackupId: number }>('backup_restore', { filePath, passphrase: passphrase ?? null, confirmText });
 export const backupPrune = () => c<number>('backup_prune');
-export const dataReset = (scope: 'business' | 'all', confirmText: string, reason: string) =>
-  c<number>('data_reset', { scope, confirmText, reason });
+export const dataReset = (scope: 'business' | 'all', confirmText: string, reason: string, admin: { username: string; password: string }) =>
+  c<number>('data_reset', { scope, confirmText, reason, admin });
 
 export const sysInfo = () => c<SysInfo>('sys_info');
 export const sysHealth = () => c<Check[]>('sys_health');

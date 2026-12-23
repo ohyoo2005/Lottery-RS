@@ -30,3 +30,8 @@
 - 启用 `tauri-plugin-dialog`（capabilities 含 `dialog:default`）；命令 `save_file`、`pick_folder`。
 - `fatal_dialog`：启动致命错误写 `startup-error.log` 并弹原生框；每 30 分钟线程检查过期自动备份并发 `system://degraded`。
 - 新增转发：`admin.rs`、`ops.rs`（alerts）、`m5.rs`（migrate opts）。真机需验证三平台对话框行为。
+
+## 实机反馈轮（2026-12-24）
+- `window.rs`：托盘（feature `tray-icon`）、关闭确认（2 秒内两次 X 强退）、全屏/最小化命令；主窗口销毁即退出进程。
+- `stage.rs`：素材与诊断命令转发。`window_open` 为 async（同步创建窗口在 Windows 可能死锁，待真机确认）。
+- panic hook 只记文件名与行列号。

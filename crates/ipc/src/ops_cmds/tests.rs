@@ -13,6 +13,15 @@ const WHO: Actor<'static> = Actor {
     username: "admin",
 };
 
+const ADMIN_PWD: &str = "NewPassw0rd9";
+
+fn proof() -> AdminProof {
+    AdminProof {
+        username: "admin".into(),
+        password: ADMIN_PWD.into(),
+    }
+}
+
 struct Fx {
     s: AppState,
     admin: String,
@@ -41,7 +50,7 @@ fn fx() -> Fx {
     let mut c = open_in_memory_migrated().unwrap();
     let pwd = bootstrap_admin(&mut c, T).unwrap().unwrap();
     let t0 = tok(&mut c, "admin", &pwd);
-    let admin = change_password(&mut c, &t0, &pwd, "NewPassw0rd9", T)
+    let admin = change_password(&mut c, &t0, &pwd, ADMIN_PWD, T)
         .unwrap()
         .token;
     create_user(&c, "op", "操作员", "Passw0rd123", "operator", false, T).unwrap();
@@ -150,6 +159,7 @@ fn permission_matrix_operator_vs_sensitive_commands() {
             "business".into(),
             "RESET".into(),
             "x".into(),
+            proof(),
             T
         )),
         "E1003"
@@ -264,6 +274,7 @@ fn backup_create_verify_restore_and_reset_flow() {
         "business".into(),
         "RESET".into(),
         "测试清场".into(),
+        proof(),
         T,
     ));
     assert_eq!(
@@ -273,6 +284,7 @@ fn backup_create_verify_restore_and_reset_flow() {
             "logs".into(),
             "RESET".into(),
             "x".into(),
+            proof(),
             T
         )),
         "E5006"
@@ -378,4 +390,67 @@ fn auto_backups_run_and_respect_setting() {
         auto_backup_after_round(&f.s, later + 20).unwrap_err().code,
         ErrorCode::IoFailure
     );
+}
+
+#[test]
+fn data_reset_requires_an_admin_password() {
+    let f = fx();
+    let try_with = |user: &str, pwd: &str| {
+        code(data_reset(
+            &f.s,
+            &f.admin,
+            "business".into(),
+            "RESET".into(),
+            "x".into(),
+            AdminProof {
+                username: user.into(),
+                password: pwd.into(),
+            },
+            T,
+        ))
+    };
+    assert_eq!(try_with("admin", "wrong"), "E2001");
+    // 密码正确但不是管理员角色
+    assert_eq!(try_with("op", "Passw0rd123"), "E2001");
+    assert_eq!(try_with("nobody", "x"), "E2001");
+    let c = f.s.db.lock().unwrap();
+    let wins: i64 = c
+        .query_row("SELECT COUNT(*) FROM win_record", [], |r| r.get(0))
+        .unwrap();
+    assert!(wins > 0, "验证失败时不得清数据");
+    let leaked: i64 = c
+        .query_row(
+            "SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%wrong%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(leaked, 0, "审计不得记录口令");
+}
+
+#[test]
+fn stage_assets_are_tokenless_but_changing_them_needs_setting_edit() {
+    use crate::media_cmds as m;
+    use data_encoding::BASE64;
+    let f = fx();
+    // PNG 魔数即可通过格式检查
+    let png = BASE64.encode(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0]);
+    let set = |t: &str| m::media_set(&f.s, t, "stage_background", &png, T);
+    assert_eq!(code(set(&f.aud)), "E1003");
+    assert_eq!(code(set("nope")), "E1002");
+    ok(set(&f.admin));
+    let v = serde_json::to_value(m::stage_assets_get(&f.s)).unwrap();
+    assert_eq!(v["data"]["assets"][0]["kind"], "stage_background");
+    assert_eq!(
+        code(m::media_remove(&f.s, &f.aud, "stage_background", T)),
+        "E1003"
+    );
+    ok(m::media_remove(&f.s, &f.admin, "stage_background", T));
+}
+
+#[test]
+fn diag_export_needs_ops_view() {
+    let f = fx();
+    assert_eq!(code(crate::diag::diag_export(&f.s, "nope", T)), "E1002");
+    ok(crate::diag::diag_export(&f.s, &f.admin, T));
 }

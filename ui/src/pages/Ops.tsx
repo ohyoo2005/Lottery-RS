@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Form, Input, Modal, Radio, Space, Switch, Table, Tag, message } from 'antd';
+import { Alert, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Space, Switch, Table, Tag, message } from 'antd';
 import dayjs from 'dayjs';
 import * as ops from '../api/ops';
 import * as m5 from '../api/m5';
@@ -7,6 +7,10 @@ import { activityPage, type Activity } from '../api/prep';
 import { Select } from 'antd';
 import { can } from '../api/session';
 import { act, showError } from '../utils/useAsync';
+import DataResetModal from '../components/DataResetModal';
+import { diagExport } from '../api/shell';
+import { dateStamp, downloadBase64 } from '../utils/files';
+import { clientPager, PAGE_SIZES } from '../utils/pagination';
 
 const LAMP = { ok: 'green', warn: 'gold', error: 'red' } as const;
 const KIND = ['手动', '启动自动', '轮后自动', '每日自动', '保护性备份'];
@@ -22,6 +26,7 @@ export default function OpsPage() {
   const [pass, setPass] = useState('');
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -58,8 +63,8 @@ export default function OpsPage() {
       content: (
         <Space direction="vertical" style={{ width: '100%' }}>
           <Alert type="warning" showIcon message="恢复会用备份覆盖当前全部数据。系统会先自动做一份“恢复前备份”，恢复失败会自动回滚。恢复成功后请重新登录。" />
-          {encrypted && <Input.Password placeholder="备份口令" onChange={(e) => (p = e.target.value)} />}
-          <Input placeholder="请输入 RESTORE 以确认" onChange={(e) => (confirm = e.target.value)} />
+          {encrypted && <Input.Password maxLength={128} placeholder="备份口令" onChange={(e) => (p = e.target.value)} />}
+          <Input maxLength={7} placeholder="请输入 RESTORE 以确认" onChange={(e) => (confirm = e.target.value)} />
         </Space>
       ),
       okText: '恢复',
@@ -70,40 +75,6 @@ export default function OpsPage() {
           await ops.backupRestore(path, encrypted ? p : undefined, confirm);
           message.success('恢复完成，请重新登录。');
           setTimeout(() => window.location.reload(), 1200);
-        } catch (e) {
-          showError(e);
-          return Promise.reject(e);
-        }
-      },
-    });
-  };
-
-  const reset = () => {
-    let scope: 'business' | 'all' = 'business';
-    let confirm = '';
-    let reason = '';
-    Modal.confirm({
-      title: '数据重置',
-      width: 520,
-      content: (
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Alert type="error" showIcon message="重置会清空数据（审计日志不会被清除）。系统会先自动备份。" />
-          <Radio.Group defaultValue="business" onChange={(e) => (scope = e.target.value)}>
-            <Radio value="business">仅业务数据（活动/轮次/中奖记录，保留名单与奖项库）</Radio>
-            <Radio value="all">全部（含名单库与奖项库）</Radio>
-          </Radio.Group>
-          <Input.TextArea rows={2} maxLength={200} placeholder="重置理由（必填）" onChange={(e) => (reason = e.target.value)} />
-          <Input placeholder="请输入 RESET 以确认" onChange={(e) => (confirm = e.target.value)} />
-        </Space>
-      ),
-      okText: '重置',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: async () => {
-        try {
-          await ops.dataReset(scope, confirm, reason);
-          message.success('已重置。');
-          await load();
         } catch (e) {
           showError(e);
           return Promise.reject(e);
@@ -135,8 +106,8 @@ export default function OpsPage() {
         <Card size="small" title="创建备份">
           <Space wrap>
             <Switch checked={enc} onChange={setEnc} checkedChildren="加密" unCheckedChildren="不加密" />
-            {enc && <Input.Password style={{ width: 200 }} placeholder="备份口令（至少 8 位，务必牢记）" value={pass} onChange={(e) => setPass(e.target.value)} />}
-            <Input style={{ width: 260 }} placeholder="备份到其他目录/U 盘（可空，默认本机备份目录）" value={target} onChange={(e) => setTarget(e.target.value)} />
+            {enc && <Input.Password style={{ width: 200 }} placeholder="备份口令（至少 8 位，务必牢记）" maxLength={128} value={pass} onChange={(e) => setPass(e.target.value)} />}
+            <Input style={{ width: 260 }} placeholder="备份到其他目录/U 盘（可空，默认本机备份目录）" maxLength={260} value={target} onChange={(e) => setTarget(e.target.value.replace(/[<>"|?*]/g, ''))} />
             <Button onClick={() => void ops.pickFolder().then((d) => d && setTarget(d)).catch(showError)}>选择目录…</Button>
             <Button type="primary" loading={busy} onClick={() => void run(() => ops.backupCreate(enc, pass || undefined, target || undefined), '备份已创建。')}>立即备份</Button>
           </Space>
@@ -144,7 +115,7 @@ export default function OpsPage() {
       )}
       {can('backup:manage') && (
         <Card size="small" title="备份列表" extra={<Button size="small" onClick={() => void run(async () => { const n = await ops.backupPrune(); message.info(`已清理 ${n} 份过期备份。`); }, '')}>按保留策略清理</Button>}>
-          <Table<ops.BackupRecord> rowKey="id" size="small" pagination={{ pageSize: 10 }} dataSource={list}
+          <Table<ops.BackupRecord> rowKey="id" size="small" pagination={clientPager('份')} dataSource={list}
             columns={[
               { title: '时间', dataIndex: 'createdAt', render: (v: number) => dayjs(v).format('YYYY-MM-DD HH:mm:ss') },
               { title: '类型', dataIndex: 'kind', render: (v: number) => KIND[v] },
@@ -157,7 +128,7 @@ export default function OpsPage() {
                   <a onClick={() => {
                     if (r.isEncrypted) {
                       let p = '';
-                      Modal.confirm({ title: '校验加密备份', content: <Input.Password placeholder="备份口令" onChange={(e) => (p = e.target.value)} />, onOk: async () => { try { const v = await ops.backupVerify(r.id, undefined, p); message.success(v.integrityOk ? '校验通过。' : '校验未通过。'); } catch (e) { showError(e); return Promise.reject(e); } } });
+                      Modal.confirm({ title: '校验加密备份', content: <Input.Password maxLength={128} placeholder="备份口令" onChange={(e) => (p = e.target.value)} />, onOk: async () => { try { const v = await ops.backupVerify(r.id, undefined, p); message.success(v.integrityOk ? '校验通过。' : '校验未通过。'); } catch (e) { showError(e); return Promise.reject(e); } } });
                     } else {
                       void act(async () => { const v = await ops.backupVerify(r.id); message[v.integrityOk && v.shaOk ? 'success' : 'error'](v.integrityOk && v.shaOk ? '校验通过：哈希一致，数据库完整。' : '校验未通过。'); });
                     }
@@ -171,10 +142,19 @@ export default function OpsPage() {
       )}
       {can('ops:view') && <DataBrowse />}
       {can('participant:delete') && <Retention />}
+      {can('ops:view') && (
+        <Card size="small" title="故障排查">
+          <Space wrap>
+            <Button onClick={() => void act(async () => { const f = await diagExport(); downloadBase64(f.dataBase64, f.mime, `诊断包-${dateStamp()}.json`); }, '诊断包已导出，可直接交给维护人员。')}>导出诊断包</Button>
+            <span>包含版本、健康检查、各表行数与运行日志；不包含名单、手机号和口令。</span>
+          </Space>
+        </Card>
+      )}
       <AboutCard />
+      {resetting && <DataResetModal onClose={() => setResetting(false)} onDone={() => { setResetting(false); void load(); }} />}
       {can('system:reset') && (
         <Card size="small" title="危险操作">
-          <Form layout="inline"><Form.Item><Button danger onClick={reset}>数据重置…</Button></Form.Item></Form>
+          <Form layout="inline"><Form.Item><Button danger onClick={() => setResetting(true)}>数据重置…</Button></Form.Item></Form>
         </Card>
       )}
     </Space>
@@ -186,12 +166,13 @@ function DataBrowse() {
   const [stats, setStats] = useState<m5.TableStat[]>([]);
   const [table, setTable] = useState<string>();
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
   const [data, setData] = useState<{ cols: string[]; rows: unknown[][]; total: number }>({ cols: [], rows: [], total: 0 });
   useEffect(() => { m5.dbStats().then(setStats).catch(showError); }, []);
   useEffect(() => {
     if (!table) return;
-    m5.dataBrowse(table, page, 20).then((p) => setData({ cols: (p.items[0] ?? []) as string[], rows: p.items.slice(1), total: p.total })).catch(showError);
-  }, [table, page]);
+    m5.dataBrowse(table, page, size).then((p) => setData({ cols: (p.items[0] ?? []) as string[], rows: p.items.slice(1), total: p.total })).catch(showError);
+  }, [table, page, size]);
   return (
     <Card size="small" title="数据浏览（只读）">
       <Select style={{ width: 280 }} placeholder="选择数据表" value={table} onChange={(v) => { setTable(v); setPage(1); }}
@@ -199,7 +180,7 @@ function DataBrowse() {
       {table && (
         <Table size="small" style={{ marginTop: 12 }} rowKey={(_, i) => String(i)} scroll={{ x: true }}
           dataSource={data.rows}
-          pagination={{ current: page, pageSize: 20, total: data.total, showSizeChanger: false, onChange: setPage }}
+          pagination={{ current: page, pageSize: size, total: data.total, showSizeChanger: true, pageSizeOptions: PAGE_SIZES, showTotal: (n) => `共 ${n} 行`, onChange: (p, s) => { setPage(s !== size ? 1 : p); setSize(s); } }}
           columns={data.cols.map((c, i) => ({ title: c, render: (_: unknown, r: unknown[]) => (r[i] == null ? '-' : String(r[i])) }))} />
       )}
     </Card>
@@ -210,7 +191,7 @@ function DataBrowse() {
 function Retention() {
   const [acts, setActs] = useState<Activity[]>([]);
   const [aid, setAid] = useState<number>();
-  const [days, setDays] = useState('90');
+  const [days, setDays] = useState(90);
   const [n, setN] = useState<number | null>(null);
   useEffect(() => { activityPage(4, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError); }, []);
   const purge = () => {
@@ -219,17 +200,17 @@ function Retention() {
       title: '保留期清除个人信息',
       content: (<Space direction="vertical" style={{ width: '100%' }}>
         <Alert type="error" showIcon message={`将永久清除 ${n ?? 0} 人的姓名、手机号、头像（中奖统计保留），无法恢复。建议先备份。`} />
-        <Input placeholder="请输入 PURGE 以确认" onChange={(e) => (confirm = e.target.value)} />
+        <Input maxLength={5} placeholder="请输入 PURGE 以确认" onChange={(e) => (confirm = e.target.value)} />
       </Space>),
       okText: '清除', okButtonProps: { danger: true }, cancelText: '取消',
-      onOk: async () => { try { const c = await m5.piiRetentionPurge(aid as number, Number(days), confirm); message.success(`已清除 ${c} 人。`); setN(null); } catch (e) { showError(e); return Promise.reject(e); } },
+      onOk: async () => { try { const c = await m5.piiRetentionPurge(aid as number, days, confirm); message.success(`已清除 ${c} 人。`); setN(null); } catch (e) { showError(e); return Promise.reject(e); } },
     });
   };
   return (
     <Card size="small" title="个人信息保留期清除（已归档活动）">
       <Space wrap>
         <Select style={{ width: 240 }} placeholder="选择已归档活动" value={aid} onChange={(v) => { setAid(v); setN(null); }} options={acts.map((a) => ({ value: a.id, label: a.name }))} />
-        <Input style={{ width: 120 }} addonAfter="天" value={days} onChange={(e) => setDays(e.target.value)} />
+        <InputNumber style={{ width: 140 }} min={0} max={3650} precision={0} addonAfter="天" value={days} onChange={(v) => { setDays(v ?? 90); setN(null); }} />
         <Button disabled={!aid} onClick={() => void act(async () => setN(await m5.piiRetentionPreview(aid as number)))}>预览人数</Button>
         <Button danger disabled={!aid || !n} onClick={purge}>清除{n != null ? `（${n} 人）` : ''}</Button>
       </Space>

@@ -4,6 +4,9 @@ import { settingGet, settingSet, type SettingValue } from '../api/prep';
 import { applyTheme } from '../api/theme';
 import { can } from '../api/session';
 import { showError } from '../utils/useAsync';
+import { emit } from '@tauri-apps/api/event';
+import MediaSettings from '../components/MediaSettings';
+import { cleanText } from '../utils/validators';
 
 type Field =
   | { key: string; label: string; kind: 'bool' }
@@ -22,9 +25,11 @@ const GROUPS: { scope: string; title: string; fields: Field[] }[] = [
   { scope: 'display', title: '大屏显示', fields: [
     { key: 'display.title', label: '大屏标题', kind: 'text', max: 60 },
     { key: 'display.show_department', label: '显示部门', kind: 'bool' },
-    { key: 'display.show_photo', label: '显示头像', kind: 'bool' },
     { key: 'display.show_prize_remaining', label: '显示奖项剩余名额', kind: 'bool' },
     { key: 'display.music_enabled', label: '开启背景音乐', kind: 'bool' },
+    { key: 'display.sfx_enabled', label: '开启抽奖音效', kind: 'bool' },
+    { key: 'display.sfx_theme', label: '内置音效风格', kind: 'enum', options: [
+      { value: 'classic', label: '经典' }, { value: 'electronic', label: '电子' }, { value: 'drum', label: '鼓点' }] },
     { key: 'display.music_volume', label: '音量', kind: 'int', min: 0, max: 100, unit: '%' },
   ] },
   { scope: 'style', title: '抽奖样式', fields: [
@@ -68,6 +73,7 @@ export default function Settings() {
       message.success('设置已保存。');
       if (scope === 'appearance') applyTheme(String(vals['appearance.theme']), String(vals['appearance.primary_color']));
       load();
+      void emit('display://assets');
     } catch (e) { showError(e); load(); } finally { setBusy(false); }
   };
 
@@ -77,7 +83,7 @@ export default function Settings() {
     switch (f.kind) {
       case 'bool': return <Switch disabled={!editable} checked={Boolean(v)} onChange={(x) => set(f.key, x)} />;
       case 'int': return <InputNumber disabled={!editable} min={f.min} max={f.max} precision={0} value={Number(v)} addonAfter={f.unit} onChange={(x) => x !== null && set(f.key, x)} />;
-      case 'text': return <Input disabled={!editable} maxLength={f.max} value={String(v ?? '')} onChange={(e) => set(f.key, e.target.value)} />;
+      case 'text': return <Input disabled={!editable} maxLength={f.max} value={String(v ?? '')} onChange={(e) => set(f.key, f.key === 'data.backup_mirror_dir' ? e.target.value.replace(/[<>"|?*]/g, '') : cleanText(e.target.value))} />;
       case 'color': return <ColorPicker disabled={!editable} value={String(v ?? '#C8161D')} onChangeComplete={(c) => set(f.key, c.toHexString().toUpperCase().slice(0, 7))} showText />;
       case 'enum': return <Select disabled={!editable} style={{ minWidth: 160 }} value={String(v)} options={f.options} onChange={(x) => set(f.key, x)} />;
     }
@@ -95,6 +101,7 @@ export default function Settings() {
               {!editable && <span style={{ color: '#999' }}>当前账号没有“修改设置”权限，仅可查看。</span>}
             </Space>
           </Form>
+          {g.scope === 'display' && <div style={{ marginTop: 16 }}><MediaSettings /></div>}
         </Card>
       ),
     }))} />

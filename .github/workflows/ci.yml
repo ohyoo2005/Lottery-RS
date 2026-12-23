@@ -72,6 +72,8 @@ jobs:
       - run: npm run build
       - name: 体积预算
         run: bash ../scripts/check-bundle-size.sh
+      - name: 端到端测试（模拟 Tauri IPC，使用运行器自带 Chrome）
+        run: npm run e2e
       - name: 依赖漏洞检查
         run: npm audit --audit-level=high
 

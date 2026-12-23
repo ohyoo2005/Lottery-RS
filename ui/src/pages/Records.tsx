@@ -6,6 +6,9 @@ import { CLAIM_LABEL, type RecordFilter, type Stats, type WinRecord } from '../a
 import { can } from '../api/session';
 import { dateStamp, downloadBase64 } from '../utils/files';
 import { act, showError, usePagedList } from '../utils/useAsync';
+import SearchBox from '../components/SearchBox';
+import { serverPager } from '../utils/pagination';
+import { cleanClaimCode, cleanMultiline, cleanText } from '../utils/validators';
 
 const COLOR = ['gold', 'green', 'default', 'red'];
 
@@ -60,7 +63,7 @@ export default function Records() {
     let reason = '';
     Modal.confirm({
       title,
-      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = e.target.value)} />,
+      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = cleanMultiline(e.target.value))} />,
       okText: '确定',
       cancelText: '取消',
       onOk: async () => {
@@ -94,7 +97,7 @@ export default function Records() {
       <Space wrap>
         <Select allowClear style={{ width: 240 }} placeholder="全部活动" value={filter.activityId} onChange={(v) => setFilter({ ...filter, activityId: v })} options={acts.map((a) => ({ value: a.id, label: a.name }))} />
         <Select allowClear style={{ width: 140 }} placeholder="全部状态" value={filter.claimStatus} onChange={(v) => setFilter({ ...filter, claimStatus: v })} options={CLAIM_LABEL.map((l, i) => ({ value: i, label: l }))} />
-        <Input.Search allowClear style={{ width: 240 }} placeholder="姓名 / 工号 / 确认码" onSearch={(v) => setFilter({ ...filter, keyword: v })} />
+        <SearchBox style={{ width: 240 }} placeholder="姓名 / 工号 / 确认码" onSearch={(v) => { list.setPage(1); setFilter({ ...filter, keyword: v }); }} />
         <Button onClick={() => void exportLedger(false)}>导出台账</Button>
         <Button onClick={() => void exportLedger(true)}>导出未领取清单</Button>
       </Space>
@@ -111,13 +114,13 @@ export default function Records() {
       {can('record:claim') && (
         <Card size="small" title="扫码核验（扫码枪：光标在输入框内，扫描后自动回车）">
           <Space wrap>
-            <Input ref={scanRef as never} autoFocus style={{ width: 260 }} placeholder="确认码" value={scan} onChange={(e) => setScan(e.target.value)} onPressEnter={() => void doScan()} />
-            <Input style={{ width: 160 }} maxLength={40} placeholder="核验人（默认当前账号）" value={operator} onChange={(e) => setOperator(e.target.value)} />
+            <Input ref={scanRef as never} autoFocus style={{ width: 260 }} placeholder="确认码" maxLength={32} autoComplete="off" value={scan} onChange={(e) => setScan(cleanClaimCode(e.target.value))} onPressEnter={() => void doScan()} />
+            <Input style={{ width: 160 }} maxLength={40} placeholder="核验人（默认当前账号）" value={operator} onChange={(e) => setOperator(cleanText(e.target.value))} />
             <Button type="primary" onClick={() => void doScan()}>查询</Button>
           </Space>
           {hit && hit.length > 0 && (
             <div style={{ marginTop: 12 }}>
-              {hit.map((r) => (
+              {hit.slice(0, 10).map((r) => (
                 <Space key={r.id} size={16}>
                   <b>{r.name}</b><span>{r.department} · {r.staffNo}</span><span>{r.prizeName}</span>
                   <Tag color={COLOR[r.claimStatus]}>{CLAIM_LABEL[r.claimStatus]}</Tag>
@@ -134,7 +137,7 @@ export default function Records() {
         size="small"
         loading={list.loading}
         dataSource={list.data.items}
-        pagination={{ current: list.page, pageSize: list.size, total: list.data.total, onChange: (p, s) => { list.setPage(p); list.setSize(s); } }}
+        pagination={serverPager(list)}
         columns={[
           { title: '轮次', dataIndex: 'roundName' },
           { title: '奖项', dataIndex: 'prizeName' },
