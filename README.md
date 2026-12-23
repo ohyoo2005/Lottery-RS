@@ -14,9 +14,17 @@ cargo test --workspace --exclude lottery-rs
 # 前端
 cd ui && npm ci && npm test && npm run build
 
+# 端到端测试（模拟 Tauri 接口，需 Chrome）
+cd ui && npm run e2e
+
 # 桌面应用开发（需 Tauri 2 前置依赖）
 npx --prefix ui tauri dev
 ```
+
+## 功能概览（0.2.0）
+抽奖配置向导 · 无边框全屏大屏/现场模式 · 可配置背景图与音效 · 托盘与关闭确认 · 名单/奖项/活动管理 · 中奖核验与回看 · 审计与备份 · 诊断包导出。
+
+验收用例：[`docs/用户测试报告.md`](docs/用户测试报告.md) · 测试数据：[`docs/testdata/`](docs/testdata/README.md)
 
 ## 目录
 
