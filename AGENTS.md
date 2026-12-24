@@ -20,9 +20,9 @@
 
 > 注：设计文档 §7.3 写作“`core` 通过 trait 注入 `Repo`”，因此实际依赖是 `ipc/src-tauri → core`、`repo → core`（repo 实现 core 定义的 trait）。**禁止 core 反向依赖 repo/ipc/tauri。**
 
-## 3. 阶段门禁（S0–S6）
+## 3. 阶段门禁
 
-不跳阶段、不省产出物。每完成一个阶段在 `worklog.md` 追加记录（含自检结果）再进入下一阶段。里程碑 M0–M5 与门禁见设计文档 §0.2 / §20。当前进度见 `worklog.md`。
+S0–S6 / M0–M5 均已完成（门禁定义见设计文档 §0.2 / §20）。之后的每一轮改动在 `worklog.md` 追加记录（含自检结果）。
 
 ## 4. 硬性红线（违反任意一条 = 返工）
 
@@ -53,53 +53,49 @@
 ```bash
 bash scripts/redline-grep.sh
 cargo fmt --all -- --check
-cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings   # CI 分开跑，Tauri 壳见下
+cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings
 cargo test --workspace --exclude lottery-rs
-cargo run -q -p lottery-core --example gen_constants -- --check   # 前端常量与 Rust 源一致
-cargo clippy -p lottery-rs --all-targets -- -D warnings            # Tauri 壳（需 Linux 系统依赖，见 src-tauri/AGENTS.md）
-cd ui && npm run typecheck && npm run lint && npm test && npm run build
-cd ui && npm run e2e                                                # Playwright，需本机 Chrome
+cargo test --release -p lottery-core -p lottery-repo -- --ignored   # 卡方与性能
+cargo run -q -p lottery-core --example gen_constants -- --check     # 前端常量与 Rust 源一致
+cargo clippy -p lottery-rs --all-targets -- -D warnings            # Tauri 壳（需系统依赖，见 src-tauri/AGENTS.md）
+cd ui && npm run typecheck && npm run lint && npm test && npm run build && npm run e2e
+bash scripts/check-bundle-size.sh
 ```
 
-`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，`default-members` 默认排除，需显式 `-p lottery-rs`；CI 的 `shell`（Linux clippy）与 `desktop`（Windows 编译）任务覆盖它。
+`src-tauri`（包名 `lottery-rs`）需要系统 WebView 依赖，不在 `default-members` 里，需显式 `-p lottery-rs`。`npm run e2e` 需本机 Chrome。
 
-## 7. CI/CD
+## 7. CI 与发版
 
-- `.github/workflows/ci.yml`：红线扫描 / Rust（fmt+clippy+test）/ 前端 / 质量门禁 / Tauri 壳编译（详见 §10）。
-- `.github/workflows/release.yml`：打 `v*` 标签 → 三平台安装包与绿色版 + `SHA256SUMS.txt` → 草稿 Release（详见 §10）。
+- `.github/workflows/ci.yml`：红线扫描 / Rust（fmt、clippy、test、常量校验）/ Tauri 壳 Linux clippy / 前端（含体积预算、E2E、`npm audit`）/ 质量门禁（core 覆盖率 ≥85%、卡方与性能）/ Windows 与 macOS（Intel）壳编译。
+- `.github/workflows/release.yml`：Windows（NSIS + 绿色 zip）、macOS Intel x86_64（dmg + app zip，`macos-15-intel`）、Linux（deb/rpm/AppImage/tar.gz）+ `SHA256SUMS.txt`。`v*` 标签生成**草稿** Release；手动触发或改动打包配置的 PR 只产出 artifact。
+- 版本号三处同步：`Cargo.toml`、`src-tauri/tauri.conf.json`、`ui/package.json`。
 - 依赖更新：`.github/dependabot.yml`（周更）。
 
 ## 8. 不确定时怎么办
 
-设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。
+设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。设计正文与文末附录冲突时以附录为准。
 
-## 9. 当前状态（v0.2.1，2026-12-24）
+## 9. 当前状态（v0.2.1）
 
-M0–M5 功能已齐，CI 与多平台打包已具备，处于真机实测阶段（见 `worklog.md`、`docs/design/pending-validation.md`、`docs/降级矩阵.md`、`docs/扩展设计.md`）。关键新增约定：
-- **迁移 V3**（`archived_at`、`pwd_changed_at`）已是已发布迁移，**勿改**，V1–V4 均冻结。
-- **复算快照 pool-v2**：`member_hash` 仅含 `id|weight`，不含工号/姓名；匿名化同时清 `pool_member`。
-- **审计明细禁止出现**：手机号、姓名、工号、敏感词、口令（只记实体 id）。
-- **种子封存**：`round::set_seed_key` 由 `ipc::boot` 装载，无密钥环时降级明文。
-- **账号/角色管理**已具备（`repo::users`、`ipc::admin_cmds`）：不可越权授权，最后管理员/自身受保护。
-- **降级**：库损坏无备份→新空库；备份冗余 `data.backup_mirror_dir`；磁盘守卫覆盖抽取/导入/迁移。
-- 待办：真机用例、真实 v1.4.1 备份预检、代码签名（见 `docs/用户测试报告.md`、待验证清单）。
+功能已齐、三平台可打包，处于真机实测阶段。待办：真机用例、真实 v1.4.1 备份预检、代码签名（见 `docs/用户测试报告.md`、`docs/design/pending-validation.md`）。
 
-## 10. CI 与发版（以本节为准，覆盖 §7 旧描述）
-- `ci.yml`：红线 / Rust / Tauri 壳 Linux clippy / 前端（含体积预算与 `npm audit`）/ 质量门禁（core 覆盖率 ≥85%、release 下 `--ignored` 卡方与性能）/ Windows 与 macOS 壳编译。
-- `release.yml`：Windows（NSIS + 绿色 zip）、macOS 通用（dmg + app zip）、Linux（deb/rpm/AppImage/tar.gz）+ `SHA256SUMS.txt`；`v*` 标签生成**草稿** Release。
-- 运行日志 `ipc::runlog`：禁止写错误文案、审计明细、个人信息。
+## 10. 现行约定
 
-## 11. 实机反馈轮约定（2026-12-24，v0.2.0）
-- **V4**（`media_asset`）随 0.2.0 发布后即冻结；V1–V3 已冻结。
-- 新增输入框必须同时做前端过滤（`ui/src/utils/validators.ts`）与后端复核（`core::roster` 等）。
-- 新增列表必须分页（`utils/pagination.ts`）；新增审计动作须在 `utils/auditLabels.ts` 给中文（有测试拦截）。
-- 新增页面/菜单须补 `ui/e2e/`。
-- 运行日志允许记录**脱敏后的**脚本错误（`ipc::diag::scrub`，PV-63）；仍禁止审计明细与个人信息。
+**数据与安全**
+- 迁移 V1–V4 均已发布并冻结，改表只能新增 V5 起的迁移。
+- 复算快照 pool-v2：`member_hash` 仅含 `id|weight`；匿名化同时清 `pool_member`。
+- 审计明细禁止手机号、姓名、工号、敏感词、口令（只记实体 id）。
+- 运行日志 `ipc::runlog` 禁写错误文案、审计明细、个人信息；脚本错误须经 `ipc::diag::scrub` 脱敏。
+- 种子封存密钥由 `ipc::boot` 装载，无密钥环时降级明文。
 - 危险操作（如数据重置）后端复核管理员密码。
-- 用户验收用例见 `docs/用户测试报告.md`，测试数据见 `docs/testdata/`。
+- 降级：库损坏无备份→新空库并让用户确认；备份可镜像到 `data.backup_mirror_dir`；磁盘守卫覆盖抽取/导入/迁移。
 
-## 12. 0.2.1 约定（2026-12-24）
+**功能开发**
 - 开奖引导规则在 `ui/src/utils/drawGuide.ts`；改轮次/活动状态机必须同步。
-- 内置使用说明改内容要提升 `HELP_VERSION`；界面文案、使用说明与 `docs/` 随功能同一提交更新。
+- 新增输入框：前端过滤（`utils/validators.ts`）+ 后端复核。新增列表必须分页。
+- 新增审计动作须在 `utils/auditLabels.ts` 给中文（有测试拦截）。新增页面/菜单/按钮须补 `ui/e2e/`。
+- 新增后端命令要确认界面上有入口。
 - 内置角色权限启动时同步；新权限要判断是否加入 operator 排除清单。
-- 读取失败不得静默吞掉：提示用户发生了什么、接下来怎么办。
+- 读取失败不得静默吞掉：告诉用户发生了什么、接下来怎么办。
+- 内置使用说明改内容要提升 `HELP_VERSION`；界面文案、使用说明、`README.md` 与 `docs/` 随功能同一提交更新。
+- 用户验收用例见 `docs/用户测试报告.md`，测试数据见 `docs/testdata/`。
