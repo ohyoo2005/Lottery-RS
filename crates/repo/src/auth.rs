@@ -348,8 +348,43 @@ pub fn change_password(
             |r| r.get(0),
         )
         .map_err(dberr)?;
+    // 旧密码错误与登录失败同样计数：防止拿着他人已登录的窗口暴力试密码
+    let (failed_before, locked): (u32, Option<i64>) = tx
+        .query_row(
+            "SELECT failed_attempts, locked_until FROM sys_user WHERE id = ?1",
+            params![ctx.user.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(dberr)?;
+    if let Some(left) = lock_remaining_ms(locked, now) {
+        return Err(CoreError::with_msg(
+            ErrorCode::AccountLocked,
+            format!("账号已被临时锁定，请 {} 分钟后再试。", minutes_ceil(left)),
+        ));
+    }
     if !verify_password(old, &current_hash) {
-        return Err(CoreError::new(ErrorCode::BadCredentials));
+        let (failed, locked_until) = on_login_failure(failed_before, now);
+        tx.execute(
+            "UPDATE sys_user SET failed_attempts = ?1, locked_until = ?2, updated_at = ?3 WHERE id = ?4",
+            params![failed, locked_until, now, ctx.user.id],
+        )
+        .map_err(dberr)?;
+        if locked_until.is_some() {
+            audit(
+                &tx,
+                now,
+                Some(ctx.user.id),
+                &ctx.user.username,
+                "ACCOUNT_LOCKED",
+                json!({}),
+            )?;
+        }
+        tx.commit().map_err(dberr)?;
+        return Err(CoreError::new(if locked_until.is_some() {
+            ErrorCode::AccountLocked
+        } else {
+            ErrorCode::BadCredentials
+        }));
     }
     validate_policy(&tx, new)?;
     if old == new {
@@ -360,7 +395,7 @@ pub fn change_password(
     }
     let new_hash = hash_password(new)?;
     tx.execute(
-        "UPDATE sys_user SET password_hash = ?1, must_change_pwd = 0, updated_at = ?2, pwd_changed_at = ?2 WHERE id = ?3",
+        "UPDATE sys_user SET password_hash = ?1, must_change_pwd = 0, updated_at = ?2, pwd_changed_at = ?2, failed_attempts = 0, locked_until = NULL WHERE id = ?3",
         params![new_hash, now, ctx.user.id],
     )
     .map_err(dberr)?;
@@ -874,6 +909,27 @@ mod tests {
         );
         // 失败的改密不应使会话失效
         assert!(validate_session(&c, &ok.token, T0).is_ok());
+    }
+
+    #[test]
+    fn wrong_old_password_counts_toward_lockout() {
+        let (mut c, pwd) = setup();
+        let ok = login(&mut c, &req("admin", &pwd), T0).unwrap();
+        let mut last = ErrorCode::BadCredentials;
+        for _ in 0..5 {
+            last = change_password(&mut c, &ok.token, "bad-old-1A", "NewPassw0rd9", T0)
+                .unwrap_err()
+                .code;
+        }
+        assert_eq!(last, ErrorCode::AccountLocked);
+        // 锁定期内即使旧密码正确也不行
+        assert_eq!(
+            change_password(&mut c, &ok.token, &pwd, "NewPassw0rd9", T0 + 1)
+                .unwrap_err()
+                .code,
+            ErrorCode::AccountLocked
+        );
+        assert!(verify_all(&c).unwrap().ok());
     }
 
     #[test]

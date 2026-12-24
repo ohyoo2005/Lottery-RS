@@ -148,10 +148,12 @@ pub struct DisplayState {
 
 // ───────── 读取 ─────────
 
-const ROUND_SQL: &str = "SELECT r.id, r.activity_id, r.ap_id, r.name, r.kind, r.parent_round_id, r.status,
+const ROUND_SQL: &str =
+    "SELECT r.id, r.activity_id, r.ap_id, r.name, r.kind, r.parent_round_id, r.status,
     r.repeat_policy, r.batch_size, r.drawn_count, s.total, s.member_hash, r.seed_hash, r.algo_ver,
     p.name, p.level, ap.total_qty,
-    ap.total_qty - COALESCE((SELECT COUNT(*) FROM win_record w WHERE w.ap_id=r.ap_id AND w.claim_status IN (0,1,2)),0),
+    MAX(0, ap.total_qty - COALESCE((SELECT COUNT(*) FROM win_record w WHERE w.ap_id=r.ap_id
+          AND (w.claim_status IN (0,1) OR (w.claim_status=2 AND r.kind<>1))),0)),
     r.created_by, r.created_at, r.frozen_at, r.started_at, r.finished_at, r.voided_at, r.void_reason
   FROM draw_round r
   JOIN activity_prize ap ON ap.id=r.ap_id
@@ -461,10 +463,19 @@ pub fn upsert(conn: &mut Connection, who: Actor<'_>, req: &UpsertReq, now: i64) 
     if ap_ok.is_none() {
         return Err(CoreError::new(ErrorCode::NotFound));
     }
-    if remaining(&tx, req.ap_id)? < req.batch_size {
+    let kind = match req.id {
+        Some(id) => load(&tx, id)?.kind,
+        None => 0,
+    };
+    let left = quota_left(&tx, req.ap_id, kind)?;
+    if left < req.batch_size {
         return Err(CoreError::with_msg(
             ErrorCode::QuotaFull,
-            "每批人数超过该奖项剩余名额，请调小每批人数或先调整奖项数量。",
+            format!(
+                "该奖项只剩 {} 个名额，每批不能抽 {} 人。请调小每批人数，或先在活动里调整奖项数量。",
+                left.max(0),
+                req.batch_size
+            ),
         ));
     }
     let id = match req.id {
@@ -548,8 +559,16 @@ pub fn freeze(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Fre
     let r = load(&tx, id)?;
     next_round_status(r.status, RoundAction::Freeze)?;
     require_active(&tx, r.activity_id)?;
-    if quota_left(&tx, r.ap_id, r.kind)? < r.batch {
-        return Err(CoreError::new(ErrorCode::QuotaFull));
+    let left = quota_left(&tx, r.ap_id, r.kind)?;
+    if left < r.batch {
+        return Err(CoreError::with_msg(
+            ErrorCode::QuotaFull,
+            format!(
+                "该奖项只剩 {} 个名额，本轮每批要抽 {} 人。请编辑本轮，把每批人数改为不超过剩余名额。",
+                left.max(0),
+                r.batch
+            ),
+        ));
     }
     // 池 = 活动名单池 ∩ 正常状态人员，剔除对该奖项的“禁止中此奖”（活动级与全局级）
     let members: Vec<(i64, String, String, String, i64)> = {
@@ -574,7 +593,14 @@ pub fn freeze(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Fre
         v
     };
     if (members.len() as i64) < r.batch {
-        return Err(CoreError::new(ErrorCode::PoolTooSmall));
+        return Err(CoreError::with_msg(
+            ErrorCode::PoolTooSmall,
+            format!(
+                "名单池里可参加本奖项抽取的只有 {} 人，少于每批 {} 人。请到活动的“名单池”补充人员，或编辑本轮调小每批人数。",
+                members.len(),
+                r.batch
+            ),
+        ));
     }
     let core_members: Vec<Member> = members
         .iter()
@@ -1065,13 +1091,22 @@ pub fn confirm(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()
     let tx = begin(conn)?;
     let r = load(&tx, id)?;
     let to = next_round_status(r.status, RoundAction::Confirm)?;
+    // 结果生效前自动复算一次：种子、名单池、抽取事件、中奖记录四者必须互相对得上
+    ensure_verifiable(&tx, id)?;
     set_status(&tx, id, r.status, to)?;
     tx.execute(
         "UPDATE draw_round SET finished_at=?1 WHERE id=?2",
         params![now, id],
     )
     .map_err(dberr)?;
-    push_event(&tx, id, now, who.username, "confirm", &json!({}))?;
+    push_event(
+        &tx,
+        id,
+        now,
+        who.username,
+        "confirm",
+        &json!({"verified": true}),
+    )?;
     audit_tx(
         &tx,
         now,
@@ -1082,6 +1117,33 @@ pub fn confirm(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()
         json!({}),
     )?;
     tx.commit().map_err(dberr)
+}
+
+/// 确认前的数据互验；不通过则拒绝确认，保留现场。
+fn ensure_verifiable(tx: &Transaction<'_>, id: i64) -> R<()> {
+    let (blob, sh): (Option<Vec<u8>>, Option<String>) = tx
+        .query_row(
+            "SELECT seed, seed_hash FROM draw_round WHERE id=?1",
+            params![id],
+            |x| Ok((x.get(0)?, x.get(1)?)),
+        )
+        .map_err(dberr)?;
+    let snap = load_snapshot(tx, id)?;
+    let ok = match (blob.and_then(|b| open_seed(b).ok()), snap) {
+        (Some(seed), Some(snap)) => {
+            sh.as_deref() == Some(seed_hash(&seed, id).as_str())
+                && snapshot_hash(&snap) == snap.member_hash
+                && replay(tx, id, &seed, &snap)?.iter().all(|d| d.ok)
+        }
+        _ => false,
+    };
+    if ok {
+        return Ok(());
+    }
+    Err(CoreError::with_msg(
+        ErrorCode::PoolMismatch,
+        "复算校验未通过，本轮结果不能确认。请不要删除或重置数据，到“运维与备份”导出诊断包并联系审计人员；如需重抽，请填写理由作废本轮。",
+    ))
 }
 
 /// 作废（仅待确认态；理由必填，E1001）：本轮中奖记录一并作废，释放名额。

@@ -115,6 +115,8 @@ pub struct ActivityPrizeView {
     pub total_qty: i64,
     pub drawn_qty: i64,
     pub remaining_qty: i64,
+    /// 因弃奖空出、可用“补抽”补上的名额。
+    pub redraw_qty: i64,
     pub sort_order: i64,
     pub unlock_hint: String,
 }
@@ -143,8 +145,11 @@ pub fn get(conn: &Connection, id: i64) -> R<ActivityDetail> {
     let activity = load(conn, id)?;
     let mut st = conn
         .prepare(
-            "SELECT ap.id, ap.prize_id, p.name, p.level, v.total_qty, v.drawn_qty, v.remaining_qty,
-                    ap.sort_order, ap.unlock_hint
+            "SELECT ap.id, ap.prize_id, p.name, p.level, v.total_qty, v.drawn_qty, MAX(0, v.remaining_qty),
+                    ap.sort_order, ap.unlock_hint,
+                    MAX(0, v.total_qty - (SELECT COUNT(*) FROM win_record w
+                                          WHERE w.ap_id = ap.id AND w.claim_status IN (0,1)))
+                      - MAX(0, v.remaining_qty)
              FROM activity_prize ap
              JOIN prize p ON p.id = ap.prize_id
              JOIN v_activity_prize_progress v ON v.ap_id = ap.id
@@ -163,6 +168,7 @@ pub fn get(conn: &Connection, id: i64) -> R<ActivityDetail> {
                 remaining_qty: r.get(6)?,
                 sort_order: r.get(7)?,
                 unlock_hint: r.get(8)?,
+                redraw_qty: r.get(9)?,
             })
         })
         .map_err(dberr)?

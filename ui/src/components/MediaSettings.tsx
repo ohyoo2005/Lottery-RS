@@ -49,6 +49,7 @@ export default function MediaSettings() {
   return (
     <Card size="small" title="大屏背景图与声音素材">
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        {!editable && <Alert type="info" showIcon message="背景图和声音属于系统设置，只有管理员能修改；如需更换请联系管理员。" />}
         <div>
           <Typography.Paragraph style={{ marginBottom: 6 }}>背景图（JPG / PNG，建议 1920×1080）</Typography.Paragraph>
           {bg && <img src={bg} alt="当前背景图" style={{ width: 240, height: 135, objectFit: 'cover', borderRadius: 6, display: 'block', marginBottom: 8 }} />}

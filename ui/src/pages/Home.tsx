@@ -1,8 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { privacyAccept, privacyStatus } from '../api/m5';
-import { sysAlerts } from '../api/ops';
-import { Alert, Button, Form, Input, Layout, Menu, Modal, Result, Space, Spin, Typography } from 'antd';
+import { sysAlerts, sysAlertsClear, sysRecoverNote, type RecoverNote } from '../api/ops';
+import { Alert, Button, Form, Input, Layout, Menu, Modal, message, Result, Space, Spin, Typography } from 'antd';
 import { authLogin, authLogout, type Me } from '../api/client';
 import { settingGet } from '../api/prep';
 import { getToken, can, setSession } from '../api/session';
@@ -91,9 +91,13 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
   const [locked, setLocked] = useState(false);
   const [needPrivacy, setNeedPrivacy] = useState(false);
   const [degraded, setDegraded] = useState<string | null>(null);
+  const [recovered, setRecovered] = useState<RecoverNote | null>(null);
 
   useEffect(() => {
-    sysAlerts().then((a) => a.length > 0 && setDegraded(a.join('；'))).catch(() => undefined);
+    sysAlerts().then((a) => a.length > 0 && setDegraded(a.join('；')))
+      .catch(() => setDegraded('没能读取系统状态提醒，请到“运维与备份”点“重新检查”确认数据与备份是否正常。'));
+    // 数据库损坏后自动恢复过：必须让使用者知道现在看到的是哪份数据
+    if (can('ops:view')) sysRecoverNote().then(setRecovered).catch(showError);
     privacyStatus().then((t) => setNeedPrivacy(t == null)).catch(() => undefined);
     // D10：后台自动备份失败等降级事件
     const off = listen<{ msg: string }>('system://degraded', (e) => setDegraded(e.payload.msg));
@@ -106,7 +110,7 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
         applyTheme(String(s['appearance.theme'] ?? 'festive'), String(s['appearance.primary_color'] ?? ''));
         setIdleMinutes(Number(s['security.idle_lock_minutes'] ?? 30));
       })
-      .catch(() => undefined);
+      .catch(() => void message.warning('系统设置没有读取成功，主题和锁屏时间暂用默认值。'));
   }, []);
 
   useIdle(idleMinutes, () => setLocked(true), !locked);
@@ -142,7 +146,7 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
         {keyringDegraded && (
           <Alert banner type="warning" message="密钥保护已降级，请尽快修复系统凭据库，并确认已妥善保管恢复码。" />
         )}
-        {degraded && <Alert banner closable type="error" message={degraded} onClose={() => setDegraded(null)} />}
+        {degraded && <Alert banner closable type="error" message={degraded} onClose={() => { setDegraded(null); void sysAlertsClear().catch(showError); }} />}
         <Layout.Content style={{ padding: 24 }}>
           {cur ? (
             <ErrorBoundary key={cur.key} onHome={() => setKey('home')}>
@@ -153,10 +157,18 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
       </Layout>
       {needPrivacy && !locked && (
         <Modal open closable={false} maskClosable={false} keyboard={false} title="隐私声明" okText="我已阅读并知晓" cancelButtonProps={{ style: { display: 'none' } }}
-          onOk={() => privacyAccept().then(() => setNeedPrivacy(false)).catch(() => undefined)}>
+          onOk={() => privacyAccept().then(() => setNeedPrivacy(false)).catch(showError)}>
           <Typography.Paragraph>本系统仅收集抽奖必需的信息（姓名、部门、工号、手机号、头像），手机号可不填。</Typography.Paragraph>
           <Typography.Paragraph>所有数据只保存在本机，不会上传到任何服务器；手机号加密存储，界面与日志只显示掩码。</Typography.Paragraph>
           <Typography.Paragraph>如需删除个人信息，可在“名单管理”中对人员执行“清除个人信息”，或在“运维与备份”中按活动保留期批量清除。</Typography.Paragraph>
+        </Modal>
+      )}
+      {recovered && !needPrivacy && !locked && (
+        <Modal open closable={false} maskClosable={false} keyboard={false} title="数据库曾损坏，请先核对数据" okText="我已知晓" cancelButtonProps={{ style: { display: 'none' } }} onOk={() => setRecovered(null)}>
+          <Typography.Paragraph>损坏的文件已另存为 {recovered.quarantined || '（文件缺失）'}，没有删除。</Typography.Paragraph>
+          <Typography.Paragraph strong>{recovered.restoredFrom
+            ? `现在使用的是备份 ${recovered.restoredFrom} 的数据，备份之后的改动不在其中。开奖前请到“名单管理”“中奖核验”核对。`
+            : '没有可用的备份，现在是一个全新的空数据库。请到“运维与备份”从其他位置的备份恢复，再继续使用。'}</Typography.Paragraph>
         </Modal>
       )}
       {locked && <LockScreen username={me.user.username} onUnlocked={() => setLocked(false)} onLogout={onLogout} />}

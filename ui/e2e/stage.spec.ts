@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { callsOf, displayState, emit, login, mockTauri, openMenu, winners } from './mock';
+import { callsOf, displayState, emit, login, mockTauri, openMenu, setData, winners } from './mock';
 
 /** 所有中奖卡片都在视口内。 */
 async function allVisible(page: Page, n: number) {
@@ -39,9 +39,7 @@ test('开始开奖后进入现场模式全屏，Esc 退出', async ({ page }) =>
   });
   await login(page);
   await openMenu(page, '抽奖控制台');
-  await page.locator('.ant-select').first().click();
-  await page.getByTitle(/2027 新春年会/).click();
-  await page.getByRole('button', { name: '开始开奖' }).click();
+  await page.getByRole('button', { name: '开始开奖', exact: true }).first().click();
   await expect(page.getByRole('button', { name: '退出现场模式（Esc）' })).toBeVisible();
   expect((await callsOf(page, 'window_fullscreen')).at(-1)).toEqual({ on: true });
   await page.screenshot({ path: 'test-results/shots/live.png' });
@@ -62,4 +60,64 @@ test('自定义背景图生效，声音可关闭', async ({ page }) => {
   await expect(page.getByText('研发部')).toHaveCount(0);
   await page.getByRole('button', { name: '关闭声音' }).click();
   await expect(page.getByRole('button', { name: '打开声音' })).toBeVisible();
+});
+
+test('引导条带着走完一整轮：新建→冻结→开始→抽取→收束→确认', async ({ page }) => {
+  const base = displayState().round;
+  const at = (status: number, extra = {}) => [{ ...base, status, statusLabel: ['草稿', '已冻结', '开奖中', '待确认', '已完成'][status], ...extra }];
+  await mockTauri(page, { round_list: [], round_upsert: 1, round_draw: { winners: winners(3), quotaFull: true } });
+  await login(page);
+  await openMenu(page, '抽奖控制台');
+  const guide = page.getByTestId('draw-guide');
+  // 只有一个活动时自动选中
+  await expect(guide).toContainText('新建一个轮次');
+  await expect(guide).toBeInViewport();
+  await page.screenshot({ path: 'test-results/shots/draw-guide.png' });
+  await guide.getByRole('button', { name: '新建轮次' }).click();
+  await expect(page.getByRole('dialog').locator('input').first()).toHaveValue('一等奖第1轮');
+  await setData(page, 'round_list', at(0));
+  await page.getByRole('dialog').getByRole('button', { name: /确\s*定|OK/ }).click();
+  await setData(page, 'round_list', at(1));
+  await guide.getByRole('button', { name: '冻结名单池' }).click();
+  await setData(page, 'round_list', at(2));
+  await guide.getByRole('button', { name: '开始开奖' }).click();
+  await expect(page.getByRole('button', { name: '退出现场模式（Esc）' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await setData(page, 'round_list', at(2, { drawnCount: 3, remainingQty: 0 }));
+  await guide.getByRole('button', { name: /抽取一批/ }).click();
+  await setData(page, 'round_list', at(3, { drawnCount: 3, remainingQty: 0 }));
+  await guide.getByRole('button', { name: '收束本轮' }).click();
+  await setData(page, 'round_list', at(4, { drawnCount: 3, remainingQty: 0 }));
+  await setData(page, 'activity_get', { id: 1, name: '2027 新春年会', status: 1, drawMode: 0, memberCount: 8, prizes: [{ apId: 1, prizeId: 1, prizeName: '一等奖', totalQty: 3, drawnQty: 3, remainingQty: 0, redrawQty: 0, unlockHint: '' }] });
+  await guide.getByRole('button', { name: '确认有效' }).click();
+  await expect(guide).toContainText('所有名额都已抽完');
+  for (const cmd of ['round_upsert', 'round_freeze', 'round_start', 'round_draw', 'round_finish', 'round_confirm']) {
+    expect((await callsOf(page, cmd)).length, cmd).toBe(1);
+  }
+});
+
+test('使用说明左右两栏都是白底卡片；数据库自愈后弹窗确认', async ({ page }) => {
+  await mockTauri(page, { sys_recover_note: { quarantined: 'lottery.db.corrupt', restoredFrom: '', backupCreatedAt: 0 } });
+  await login(page);
+  await expect(page.getByText('数据库曾损坏，请先核对数据')).toBeVisible();
+  await page.screenshot({ path: 'test-results/shots/recovered.png' });
+  await page.getByRole('button', { name: '我已知晓' }).click();
+  await openMenu(page, '使用说明');
+  const cards = page.locator('.ant-layout-content .ant-card');
+  await expect(cards).toHaveCount(2);
+  const bg = await cards.evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
+  expect(bg[0]).toBe(bg[1]);
+  await page.screenshot({ path: 'test-results/shots/help.png' });
+});
+
+test('中奖核验与抽奖回看可以导出公平性报告', async ({ page }) => {
+  await mockTauri(page, { fairness_report: { dataBase64: 'PGh0bWw+', mime: 'text/html' }, save_file: true });
+  await login(page);
+  await openMenu(page, '抽奖回看');
+  await page.locator('.ant-layout-content .ant-select').first().click();
+  await page.getByTitle('2027 新春年会').click();
+  await page.getByRole('button', { name: '导出公平性报告' }).click();
+  await expect.poll(async () => (await callsOf(page, 'fairness_report')).length).toBe(1);
+  await openMenu(page, '中奖核验');
+  await expect(page.getByRole('button', { name: '导出公平性报告' })).toBeVisible();
 });

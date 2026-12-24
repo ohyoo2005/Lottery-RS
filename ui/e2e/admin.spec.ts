@@ -50,11 +50,12 @@ test('向导八步在一页内走完', async ({ page }) => {
   await page.locator('.ant-card .ant-select').first().click();
   await page.getByTitle('2027 新春年会').click();
   await shot(page, 'wizard-activity');
-  for (const title of ['第 4 步：奖项名额', '第 5 步：名单池', '第 6 步：中奖规则', '第 7 步：大屏与声音', '第 8 步：轮次与开奖']) {
+  for (const title of ['第 4 步：奖项名额', '第 5 步：名单池', '第 6 步：中奖规则', '第 7 步：大屏与声音', '第 8 步：开始抽奖']) {
     await page.getByRole('button', { name: '下一步' }).click();
     await expect(page.getByText(title)).toBeVisible();
   }
   await expect(page.getByRole('button', { name: '现场模式（全屏）' })).toBeVisible();
+  await expect(page.getByTestId('draw-guide')).toContainText('“第一轮”名单池已冻结');
   await shot(page, 'wizard-draw');
 });
 

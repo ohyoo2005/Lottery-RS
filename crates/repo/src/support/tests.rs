@@ -168,3 +168,39 @@ fn help_content_is_sanitized_on_save() {
         ErrorCode::NotFound
     );
 }
+
+#[test]
+fn builtin_help_upgrade_keeps_user_edits_and_deletions() {
+    let c = db();
+    // 模拟 v1 老库：一篇没人改过、一篇管理员改过、一篇被删掉
+    c.execute("DELETE FROM setting WHERE key='help.builtin_version'", [])
+        .unwrap();
+    c.execute(
+        "UPDATE help_article SET content='<p>旧</p>' WHERE title='手机号保护'",
+        [],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE help_article SET content='<p>自定义</p>', updated_by='admin' WHERE title='奖项库与活动'",
+        [],
+    )
+    .unwrap();
+    c.execute("DELETE FROM help_article WHERE title='禁止中奖与内定'", [])
+        .unwrap();
+    c.execute(
+        "DELETE FROM help_article WHERE title='开始抽奖：现场操作步骤'",
+        [],
+    )
+    .unwrap();
+    crate::seed_defaults::ensure_defaults(&c, 9).unwrap();
+    let help = help_list(&c, None, None).unwrap();
+    let body = |t: &str| {
+        help.iter()
+            .find(|h| h.title == t)
+            .map(|h| h.content.clone())
+    };
+    assert!(body("手机号保护").unwrap().contains("138"));
+    assert_eq!(body("奖项库与活动").unwrap(), "<p>自定义</p>");
+    assert!(body("禁止中奖与内定").is_none(), "删掉的旧文章不复活");
+    assert!(body("开始抽奖：现场操作步骤").is_some(), "新文章补上");
+}

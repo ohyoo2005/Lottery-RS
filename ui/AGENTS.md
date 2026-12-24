@@ -49,3 +49,8 @@
 - 舞台按 1280×720 设计尺寸缩放（`display/layout.ts`），超高内容整体缩小。
 - 输入框用 `utils/validators.ts`；列表用 `utils/pagination.ts`；错误上报 `utils/errors.ts`。
 - E2E：`e2e/`（`mock.ts` 模拟 IPC，新增命令若返回对象或数组须补 FIXTURES），`npm run e2e`。
+
+## 0.2.1（2026-12-24）
+- `utils/drawGuide.ts`：开奖“下一步”提示条。
+- 输入过滤会经 `setRejectNotifier` 弹提示（`main.tsx` 装载）；新增过滤函数走 `strip`。
+- E2E 用 `setData` 模拟状态推进。

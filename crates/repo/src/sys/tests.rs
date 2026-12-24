@@ -125,6 +125,26 @@ fn reset_with_drawn_rounds_respects_fk_order() {
     round::start(&mut c, WHO, r, 5).unwrap();
     round::draw(&mut c, WHO, r, 6).unwrap();
     let d = tempdir().unwrap();
+    // 开奖中 / 待确认时拒绝重置，且不产生任何删除
+    for step in ["drawing", "pending"] {
+        let e = data_reset(
+            &mut c,
+            WHO,
+            d.path(),
+            ResetScope::Business,
+            "RESET",
+            "清场",
+            0,
+            7,
+        )
+        .unwrap_err();
+        assert_eq!(e.code, lottery_core::ErrorCode::StateConflict, "{step}");
+        assert_eq!(count(&c, "win_record"), 2);
+        if step == "drawing" {
+            round::finish(&mut c, WHO, r, 6).unwrap();
+        }
+    }
+    round::confirm(&mut c, WHO, r, 6).unwrap();
     data_reset(
         &mut c,
         WHO,

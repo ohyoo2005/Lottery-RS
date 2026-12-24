@@ -53,7 +53,7 @@
 ```bash
 bash scripts/redline-grep.sh
 cargo fmt --all -- --check
-cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings
+cargo clippy --workspace --exclude lottery-rs --all-targets -- -D warnings   # CI 分开跑，Tauri 壳见下
 cargo test --workspace --exclude lottery-rs
 cargo run -q -p lottery-core --example gen_constants -- --check   # 前端常量与 Rust 源一致
 cargo clippy -p lottery-rs --all-targets -- -D warnings            # Tauri 壳（需 Linux 系统依赖，见 src-tauri/AGENTS.md）
@@ -66,7 +66,7 @@ cd ui && npm run e2e                                                # Playwright
 ## 7. CI/CD
 
 - `.github/workflows/ci.yml`：红线扫描 / Rust（fmt+clippy+test）/ 前端 / Windows 壳编译。
-- `.github/workflows/release.yml`：打 `v*` 标签 → NSIS 安装包 + 便携 zip + `SHA256SUMS.txt` → GitHub Release。
+- `.github/workflows/release.yml`：打 `v*` 标签 → 三平台安装包与绿色版 + `SHA256SUMS.txt` → 草稿 Release（详见 §10）。
 - 依赖更新：`.github/dependabot.yml`（周更）。
 
 ## 8. 不确定时怎么办
@@ -97,3 +97,9 @@ M0–M5 功能已齐，本轮完成 PV 加固与业务闭环（见 `worklog.md`�
 - 运行日志允许记录**脱敏后的**脚本错误（`ipc::diag::scrub`，PV-63）；仍禁止审计明细与个人信息。
 - 危险操作（如数据重置）后端复核管理员密码。
 - 用户验收用例见 `docs/用户测试报告.md`，测试数据见 `docs/testdata/`。
+
+## 12. 0.2.1 约定（2026-12-24）
+- 开奖引导规则在 `ui/src/utils/drawGuide.ts`；改轮次/活动状态机必须同步。
+- 内置使用说明改内容要提升 `HELP_VERSION`；界面文案、使用说明与 `docs/` 随功能同一提交更新。
+- 内置角色权限启动时同步；新权限要判断是否加入 operator 排除清单。
+- 读取失败不得静默吞掉：提示用户发生了什么、接下来怎么办。

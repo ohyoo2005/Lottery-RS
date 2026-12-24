@@ -221,6 +221,8 @@ pub fn builtin_role_permissions(code: &str) -> Option<Vec<&'static str>> {
                 "role:manage",
                 "role:view",
                 "system:setting",
+                // 页面权限之下的“修改设置”一并收回：操作员误改安全/备份设置会影响整机运行
+                "setting:edit",
                 "ops:operate",
             ];
             Some(

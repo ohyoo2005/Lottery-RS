@@ -660,3 +660,73 @@ fn audit_and_events_never_contain_phone() {
     let st = serde_json::to_string(&display_state(&c, a).unwrap()).unwrap();
     assert!(!st.contains("phone"));
 }
+
+#[test]
+fn forfeit_redraw_round_shows_the_free_slot_and_can_draw_it() {
+    let mut c = db();
+    let (a, _, ap, _) = setup(&mut c, 2, 20);
+    let r = mk(&mut c, a, ap, 1, 2);
+    to_drawing(&mut c, r);
+    draw(&mut c, WHO, r, 600).unwrap();
+    finish(&mut c, WHO, r, 601).unwrap();
+    confirm(&mut c, WHO, r, 602).unwrap();
+    c.execute(
+        "UPDATE win_record SET claim_status=2 WHERE round_id=?1 AND seq=1",
+        [r],
+    )
+    .unwrap();
+    assert_eq!(crate::activity::get(&c, a).unwrap().prizes[0].redraw_qty, 1);
+    let n = redraw(&mut c, WHO, r, "弃奖补抽", 1, 603).unwrap();
+    assert_eq!(
+        get(&c, n).unwrap().remaining_qty,
+        1,
+        "界面按它决定能否点抽取"
+    );
+    assert_eq!(get(&c, r).unwrap().remaining_qty, 0);
+    to_drawing(&mut c, n);
+    assert_eq!(draw(&mut c, WHO, n, 604).unwrap().winners.len(), 1);
+    assert_eq!(get(&c, n).unwrap().remaining_qty, 0);
+    assert_eq!(get(&c, r).unwrap().remaining_qty, 0);
+    // 奖项进度不出现负数
+    let d = crate::activity::get(&c, a).unwrap();
+    assert_eq!((d.prizes[0].remaining_qty, d.prizes[0].redraw_qty), (0, 0));
+}
+
+#[test]
+fn confirm_auto_verifies_and_refuses_tampered_results() {
+    let mut c = db();
+    let (a, _, ap, people) = setup(&mut c, 2, 20);
+    let r = mk(&mut c, a, ap, 1, 2);
+    to_drawing(&mut c, r);
+    draw(&mut c, WHO, r, 600).unwrap();
+    finish(&mut c, WHO, r, 601).unwrap();
+    let winner: i64 = c
+        .query_row(
+            "SELECT participant_id FROM win_record WHERE round_id=?1 AND seq=1",
+            [r],
+            |x| x.get(0),
+        )
+        .unwrap();
+    let other = people
+        .iter()
+        .find(|p| {
+            let n: i64 = c
+                .query_row(
+                    "SELECT COUNT(*) FROM win_record WHERE participant_id=?1",
+                    [**p],
+                    |x| x.get(0),
+                )
+                .unwrap();
+            n == 0
+        })
+        .copied()
+        .unwrap();
+    let swap = "UPDATE win_record SET participant_id=?1 WHERE round_id=?2 AND seq=1";
+    c.execute(swap, [other, r]).unwrap();
+    let e = confirm(&mut c, WHO, r, 602).unwrap_err();
+    assert_eq!(e.code, ErrorCode::PoolMismatch);
+    assert!(e.msg.contains("诊断包"), "{}", e.msg);
+    assert_eq!(get(&c, r).unwrap().status, ROUND_PENDING);
+    c.execute(swap, [winner, r]).unwrap();
+    confirm(&mut c, WHO, r, 603).unwrap();
+}
