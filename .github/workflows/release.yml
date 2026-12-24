@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - { name: windows-x64, os: windows-latest, args: "--bundles nsis" }
-          - { name: macos-universal, os: macos-15, args: "--target universal-apple-darwin --bundles app,dmg" }
+          - { name: macos-x64, os: macos-15-intel, args: "--target x86_64-apple-darwin --bundles app,dmg" }
           - { name: linux-x64, os: ubuntu-22.04, args: "--bundles deb,rpm,appimage" }
     runs-on: ${{ matrix.os }}
     steps:
@@ -39,8 +39,6 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
             libdbus-1-dev patchelf rpm file
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v7
         with:
@@ -71,10 +69,10 @@ jobs:
       - name: 组装产物（macOS）
         if: runner.os == 'macOS'
         run: |
-          v="$VERSION"; b=target/universal-apple-darwin/release/bundle
+          v="$VERSION"; b=target/x86_64-apple-darwin/release/bundle
           mkdir -p out
-          cp "$b"/dmg/*.dmg "out/LotteryRS-$v-macos-universal.dmg"
-          ditto -c -k --keepParent "$b/macos/LotteryRS.app" "out/LotteryRS-Portable-$v-macos-universal.zip"
+          cp "$b"/dmg/*.dmg "out/LotteryRS-$v-macos-x64.dmg"
+          ditto -c -k --keepParent "$b/macos/LotteryRS.app" "out/LotteryRS-Portable-$v-macos-x64.zip"
       - name: 组装产物（Linux）
         if: runner.os == 'Linux'
         run: |

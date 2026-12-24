@@ -14,24 +14,11 @@
 - 图标：`icons/` 已提交**占位图标**（由 `ui/app-icon.png` 经 `npx tauri icon` 生成，仅桌面端）；**正式图标就绪后替换 `ui/app-icon.png` 并重新生成**。
 - keyring 3.x 无默认后端，`Cargo.toml` 已按平台显式开启；条目账号固定为 `master-key`。
 
-## 现状（M1）
-已注册 `app_hello_cmd`、`app_boot_info`、`app_ack_first_run`、`key_recover`、`auth_login|logout|me|change_password`；`setup()` 负责开库 → 迁移 → `boot::boot`。命令体只转发，业务在 core/repo。
+## 模块
+`main.rs`（启动：开库自愈 → 迁移 → `boot`；命令注册；致命错误框；定时备份检查）· `window.rs`（托盘、关闭确认、全屏/最小化）· `keystore.rs`（系统凭据库）· `prep.rs` / `round.rs` / `ops.rs` / `admin.rs` / `m5.rs` / `stage.rs`（按组纯转发）。
 
-## M2 新增
-`src/prep.rs`：筹备类 47 个命令的纯转发层（`token` 由前端传入，`now` 由壳层注入）；新增命令后须在 `main.rs` 的 `generate_handler!` 里注册 `prep::<name>`。
-
-## M3 新增
-`round.rs`：轮次命令转发、事件广播（仅在事务成功后）、`window_open`。大屏窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。
-
-## M4 新增
-`ops.rs`：运维类命令转发。启动流程用 `sys::open_with_recovery`；`round_confirm` 事务提交后才触发自动备份，失败仅发 `system://degraded`，不得回滚已确认的轮次。
-
-## PV 加固轮新增（2026-12-23）
-- 启用 `tauri-plugin-dialog`（capabilities 含 `dialog:default`）；命令 `save_file`、`pick_folder`。
-- `fatal_dialog`：启动致命错误写 `startup-error.log` 并弹原生框；每 30 分钟线程检查过期自动备份并发 `system://degraded`。
-- 新增转发：`admin.rs`、`ops.rs`（alerts）、`m5.rs`（migrate opts）。真机需验证三平台对话框行为。
-
-## 实机反馈轮（2026-12-24）
-- `window.rs`：托盘（feature `tray-icon`）、关闭确认（2 秒内两次 X 强退）、全屏/最小化命令；主窗口销毁即退出进程。
-- `stage.rs`：素材与诊断命令转发。`window_open` 为 async（同步创建窗口在 Windows 可能死锁，待真机确认）。
+## 约定
+- 命令体只转发；`token` 由前端传入，`now` 由壳层注入。事件仅在事务成功后广播。
+- 大屏/预览窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。创建窗口用异步命令（Windows 同步创建可能死锁）。
+- `round_confirm` 提交后才触发自动备份，失败只发 `system://degraded`，不得回滚已确认轮次。
 - panic hook 只记文件名与行列号。
