@@ -103,7 +103,7 @@ test('审计日志显示中文（问题五）', async ({ page }) => {
   await shot(page, 'audit');
 });
 
-test('使用说明详情栏有底色卡片（问题九）', async ({ page }) => {
+test('使用说明详情栏为卡片（问题九）', async ({ page }) => {
   await mockTauri(page);
   await login(page);
   await openMenu(page, '使用说明');

@@ -11,6 +11,6 @@
 - 生产代码 `unwrap/expect` 不在此扫描，由 workspace clippy lint 强制。
 
 ## PV 加固轮（2026-12-23）
-`redline-grep.sh` 规则不变；测试中故意改 `audit_log` 须标 `redline-ok`。下一轮在此目录补发版/打包辅助脚本（CI 轮次）。
+`redline-grep.sh` 规则不变；测试中故意改 `audit_log` 须标 `redline-ok`。发版与打包直接写在 `.github/workflows/release.yml`。
 - `check-bundle-size.sh`：前端 JS gzip 合计 ≤900KB（CI 执行）。
 - `gen_testdata.py`：生成 `docs/testdata/` 虚构数据（需 `cryptography`、`openpyxl`）。
