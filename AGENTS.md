@@ -4,7 +4,7 @@
 
 ## 1. 项目是什么
 
-企业年会抽奖系统 **Rust 重写版**：Rust + SQLite（rusqlite bundled）+ Tauri 2 桌面应用，前端 React 18 + TS strict + Ant Design 5（按需）+ lucky-canvas 核心（vendor 裁剪）。离线单机，无任何自动外联。是 v1.4.1（Vue 3 单文件版）的功能全量平移 + R1–R10 业务闭环补齐。
+企业年会抽奖系统 **Rust 重写版**：Rust + SQLite（rusqlite bundled）+ Tauri 2 桌面应用，前端 React 18 + TS strict + Ant Design 5（按需）；大屏动画用 React+CSS 自实现（未引入 lucky-canvas，PV-31）。离线单机，无任何自动外联。是 v1.4.1（Vue 3 单文件版）的功能全量平移 + R1–R10 业务闭环补齐。
 
 ## 2. 目录与分层（依赖方向：`ui → ipc → core`，`repo → core`；core 不依赖任何其他层）
 
@@ -14,7 +14,7 @@
 | `crates/repo` | 数据层：连接、PRAGMA、迁移器、仓储、备份读写 | `crates/repo/AGENTS.md` |
 | `crates/ipc` | 命令层：统一包络、DTO、权限守卫；**禁止业务逻辑** | `crates/ipc/AGENTS.md` |
 | `src-tauri` | Tauri 应用壳：窗口、生命周期、capabilities | `src-tauri/AGENTS.md` |
-| `ui` | 前端：页面、api 封装、vendor/lucky | `ui/AGENTS.md` |
+| `ui` | 前端：页面、api 封装、大屏舞台 | `ui/AGENTS.md` |
 | `scripts` | 红线扫描、发版辅助 | `scripts/AGENTS.md` |
 | `docs` | 设计文档与交付文档集 | `docs/AGENTS.md` |
 
@@ -46,7 +46,7 @@
 - 提交：Conventional Commits（`feat/fix/docs/test/chore/refactor`）；每个提交可编译；**先补测试再实现**；文档与代码同 PR。
 - 注释：业务函数中文注释；公共 API 写 rustdoc/TSDoc。
 - 错误码以 `crates/core/src/error.rs` 为唯一权威；新增码必须带中文文案（含下一步）。
-- 常量/枚举/权限码以 `crates/core/src/constants.rs` 为权威；前端禁止手写重复常量（`ui/src/gen/` 由构建生成，禁止手改）。
+- 常量/枚举/权限码以 `crates/core/src/constants.rs`（权限码与继承在 `permission.rs`）为权威；前端禁止手写重复常量（`ui/src/gen/` 由构建生成，禁止手改）。
 
 ## 6. 本地验证命令（提交前必须全绿）
 
@@ -65,24 +65,24 @@ cd ui && npm run e2e                                                # Playwright
 
 ## 7. CI/CD
 
-- `.github/workflows/ci.yml`：红线扫描 / Rust（fmt+clippy+test）/ 前端 / Windows 壳编译。
+- `.github/workflows/ci.yml`：红线扫描 / Rust（fmt+clippy+test）/ 前端 / 质量门禁 / Tauri 壳编译（详见 §10）。
 - `.github/workflows/release.yml`：打 `v*` 标签 → 三平台安装包与绿色版 + `SHA256SUMS.txt` → 草稿 Release（详见 §10）。
 - 依赖更新：`.github/dependabot.yml`（周更）。
 
 ## 8. 不确定时怎么办
 
-设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5 / lucky-canvas），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。
+设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。
 
-## 9. 当前状态（PV 加固轮，2026-12-23）
+## 9. 当前状态（v0.2.1，2026-12-24）
 
-M0–M5 功能已齐，本轮完成 PV 加固与业务闭环（见 `worklog.md`、`docs/design/pending-validation.md`、`docs/降级矩阵.md`、`docs/扩展设计.md`）。关键新增约定：
-- **迁移 V3**（`archived_at`、`pwd_changed_at`）已是已发布迁移，**勿改**，V1/V2/V3 均冻结。
+M0–M5 功能已齐，CI 与多平台打包已具备，处于真机实测阶段（见 `worklog.md`、`docs/design/pending-validation.md`、`docs/降级矩阵.md`、`docs/扩展设计.md`）。关键新增约定：
+- **迁移 V3**（`archived_at`、`pwd_changed_at`）已是已发布迁移，**勿改**，V1–V4 均冻结。
 - **复算快照 pool-v2**：`member_hash` 仅含 `id|weight`，不含工号/姓名；匿名化同时清 `pool_member`。
 - **审计明细禁止出现**：手机号、姓名、工号、敏感词、口令（只记实体 id）。
 - **种子封存**：`round::set_seed_key` 由 `ipc::boot` 装载，无密钥环时降级明文。
 - **账号/角色管理**已具备（`repo::users`、`ipc::admin_cmds`）：不可越权授权，最后管理员/自身受保护。
 - **降级**：库损坏无备份→新空库；备份冗余 `data.backup_mirror_dir`；磁盘守卫覆盖抽取/导入/迁移。
-- 下一轮：CI/GitHub Actions 与多平台打包；之后为真机实测。
+- 待办：真机用例、真实 v1.4.1 备份预检、代码签名（见 `docs/用户测试报告.md`、待验证清单）。
 
 ## 10. CI 与发版（以本节为准，覆盖 §7 旧描述）
 - `ci.yml`：红线 / Rust / Tauri 壳 Linux clippy / 前端（含体积预算与 `npm audit`）/ 质量门禁（core 覆盖率 ≥85%、release 下 `--ignored` 卡方与性能）/ Windows 与 macOS 壳编译。

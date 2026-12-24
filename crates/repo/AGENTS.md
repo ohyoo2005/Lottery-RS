@@ -14,7 +14,7 @@
 新增：`auth.rs`（登录/会话/锁定/改密/首个管理员）、`keys.rs`（主密钥编排）。
 M2 新增：`participant`/`prize`/`activity`/`rule`/`setting`/`support`/`seed_defaults`/`common`；迁移 **V2 `activity_member`**（V1 已冻结，缺表由 V2 补，见 PV-15）。
 **写操作约定**：`common::begin`（IMMEDIATE 事务）+ `common::audit_tx`（同事务审计）；审计 detail 禁止含手机号明文与敏感词原文；repo 结构体直接 `Serialize/Deserialize`（camelCase）作为 ipc DTO。
-待做：轮次/抽奖/领奖仓储、备份与自愈（§15.3）。
+轮次、领奖、备份与自愈见下文 M3、M4。
 
 **认证约定**：业务失败（密码错、锁定）也要 COMMIT 失败计数与审计，只有基础设施错误才回滚；对外错误一律不区分“用户名不存在”与“密码错误”。
 

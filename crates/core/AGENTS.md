@@ -11,7 +11,7 @@
 ## 现状（M0）
 已有：`error.rs`、`constants.rs`、`audit.rs`（哈希链）、`permission.rs`（53 码 + 继承 + `effective_permissions` + 内置角色）、`password.rs`（argon2id、策略、初始密码生成）、`crypto.rs`（AES-256-GCM 手机号、掩码、主密钥、恢复码）、`keystore.rs`（`KeyStore` trait）、`session.rs`（令牌与锁定纯逻辑）。
 M2 新增：`roster`（名单校验/敏感词/头像）、`xlsx`（Excel 读写，防公式注入）、`settings`（设置键白名单与校验）、`activity`（活动状态机 §9.1 与活动/奖项/策略校验）、`sanitize`（HTML 白名单清洗）、`permission_label`（权限中文名，新增权限码必须同时补）。
-待做：轮次状态机 §9.2 / 领奖状态机 §9.3、抽奖引擎、样式 Schema。
+轮次状态机、抽奖引擎与样式 Schema 见下文 M3 与 PV 加固轮。
 
 **前端常量单源**：改了 `ErrorCode` / 权限码 / `constants.rs` 后必须运行 `cargo run -p lottery-core --example gen_constants` 并提交 `ui/src/gen/`；CI 以 `--check` 校验 diff = 0。
 **随机数**：一切随机只用 `crypto::random_bytes` / `random_below`（`getrandom`），不得引入 `rand::thread_rng`（红线 T1）。
