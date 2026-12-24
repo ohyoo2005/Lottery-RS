@@ -26,7 +26,7 @@
 | cargo test 全绿；χ² 公平性通过；覆盖率 ≥85% | ✅ | CI `quality` 任务（100 万人次卡方、覆盖率门禁） |
 | kill -9 四时点；D1–D12 演练 | 🟡 | 事务级崩溃矩阵已自动化（`chaos_tests`）；进程级与硬件类演练待真机 |
 | 性能预算 | ⬜ | 导入 2 万行已测；30fps/千人动画未测 |
-| 体积：antd ≤350KB gzip / lucky ≤60KB / 安装包 ≤15MB | 🟡 | 前端总 gzip 515KB；Windows 安装包加绿色版产物合计约 11MB；Linux AppImage 体积超出 15MB（自带运行库） |
+| 体积：antd ≤350KB gzip / 安装包 ≤15MB（lucky 未引入） | 🟡 | 前端总 gzip 515KB；Windows 安装包加绿色版产物合计约 11MB；Linux AppImage 体积超出 15MB（自带运行库） |
 | 迁移工具跑通 v1.4.1 真实备份 | ⬜ | 工具与单测完成；**字段名与手机号加密格式基于设计推断，需用真实备份验证（PV-49）** |
 | 四册文档 + AGENTS + worklog | ✅ | 本目录 |
 | 40 项 UAT 打勾留档 | ⬜ | 见《快速入门指南》 |
