@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
 import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd';
-import { activityGet, activityPage, type Activity, type ActivityPrize } from '../api/prep';
+import { activityGet, activityPage, activitySetStatus, type Activity, type ActivityDetail } from '../api/prep';
+import { drawGuide, type GuideAction } from '../utils/drawGuide';
 import * as rd from '../api/round';
 import { ROUND, POLICY_LABEL, type DisplayState, type Round, type Winner } from '../api/round';
 import { can } from '../api/session';
@@ -18,7 +19,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
   const [aid, setAid] = useState<number | undefined>(activityId);
   const [live, setLive] = useState(false);
   const [assets, setAssets] = useState<StageAssets | null>(null);
-  const [prizes, setPrizes] = useState<ActivityPrize[]>([]);
+  const [detail, setDetail] = useState<ActivityDetail | null>(null);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [state, setState] = useState<DisplayState | null>(null);
   const [reveal, setReveal] = useState<Winner[] | null>(null);
@@ -31,9 +32,14 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
   const spinMs = Math.max(1, assets?.spinSecs ?? 4) * 1000;
 
   useEffect(() => {
-    activityPage(1, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError);
-    stageAssetsGet().then(setAssets).catch(() => undefined);
-    rd.roundUnfinished().then((u) => { setUnfinished(u); setWizard(u.length > 0); }).catch(() => undefined);
+    activityPage(1, undefined, 1, 100).then((p) => {
+      setActs(p.items);
+      // 只有一个进行中的活动时直接选中，少点一步
+      if (p.items.length === 1) setAid((cur) => cur ?? p.items[0]?.id);
+    }).catch(showError);
+    stageAssetsGet().then(setAssets).catch(() => void message.warning('大屏背景和声音素材没有加载成功，本次使用默认样式；重新进入本页可再试。'));
+    rd.roundUnfinished().then((u) => { setUnfinished(u); setWizard(u.length > 0); })
+      .catch(() => void message.warning('没能检查是否有中断的轮次，请重新进入本页再看一次。'));
   }, []);
 
   const reload = useCallback(async () => {
@@ -42,7 +48,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
       const [rs, st, d] = await Promise.all([rd.roundList(aid), rd.displayStateGet(aid), activityGet(aid)]);
       setRounds(rs);
       setState(st);
-      setPrizes(d.prizes);
+      setDetail(d);
       void emit('display://cfg', st); // 推送给大屏窗口
     } catch (e) {
       showError(e);
@@ -118,6 +124,43 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
     });
   };
 
+  // 切换活动的瞬间旧数据还没刷新，避免按上一个活动给提示
+  const current = detail && detail.id === aid ? detail : null;
+  const prizes = current?.prizes ?? [];
+  const guide = drawGuide(current, rounds);
+  const guideAllowed = (a: GuideAction) => (a.kind === 'activate' ? can('activity:draw') : canDraw);
+
+  const follow = (a: GuideAction) => {
+    switch (a.kind) {
+      case 'activate': return void run(() => activitySetStatus(aid as number, 'activate'), '活动已激活。');
+      case 'create': return setEditing({ activityId: aid, apId: a.apId, name: a.name, repeatPolicy: 1, batchSize: a.batchSize });
+      case 'edit': return setEditing(a.round);
+      case 'freeze': return void run(() => rd.roundFreeze(a.round.id), '名单池已冻结。');
+      case 'start': return void start(a.round);
+      case 'draw': return void doDraw(a.round);
+      case 'finish': return void run(() => rd.roundFinish(a.round.id), '本轮已收束。');
+      case 'confirm': return void run(() => rd.roundConfirm(a.round.id), '复算校验通过，结果已生效。');
+      case 'redraw': return reasonPrompt('补抽（空出名额时使用）', (x) => rd.roundRedraw(a.round.id, x, a.batchSize));
+    }
+  };
+
+  // 整场互验：逐轮复算本活动所有已抽取的轮次
+  const verifyAll = async () => {
+    const list = rounds.filter((r) => r.status === ROUND.PENDING || r.status === ROUND.FINISHED);
+    if (list.length === 0) return void message.info('还没有抽出结果的轮次，无需校验。');
+    setBusy(true);
+    try {
+      const bad: string[] = [];
+      for (const r of list) if (!(await rd.fairnessVerify(r.id)).ok) bad.push(r.name);
+      if (bad.length === 0) Modal.success({ title: '整场复算校验通过', content: `${list.length} 个轮次按种子复算的结果与记录完全一致。` });
+      else Modal.error({ title: '整场复算校验未通过', content: `以下轮次不一致：${bad.join('、')}。请不要删除或重置数据，到“运维与备份”导出诊断包并联系审计人员。` });
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const actions = (r: Round) => {
     if (!canDraw) return <Typography.Text type="secondary">无抽奖权限</Typography.Text>;
     const b = (label: string, fn: () => Promise<unknown>, type: 'primary' | 'default' = 'default') => (
@@ -176,21 +219,24 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
               </Space>) : '无权限' },
           ]} />
       </Modal>
+      <Alert
+        data-testid="draw-guide"
+        type={guide.tone}
+        showIcon
+        message={<b>{guide.title}</b>}
+        description={guide.detail}
+        action={guide.action && guide.button && (guideAllowed(guide.action)
+          ? <Button type="primary" size="large" disabled={busy || (guide.action.kind === 'draw' && phaseSpinning(reveal))} onClick={() => follow(guide.action as GuideAction)}>{guide.button}</Button>
+          : <Typography.Text type="secondary">当前账号没有此操作权限</Typography.Text>)}
+      />
       <Space wrap>
         <Select style={{ width: 280 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: `${a.name}（${a.status === 1 ? '进行中' : '未激活/已结束'}）` }))} />
         <Button disabled={!aid} onClick={() => void openWin('display')}>打开大屏</Button>
         <Button disabled={!aid} onClick={() => void openWin('preview')}>独立预览窗口</Button>
         <Button disabled={!aid || !state} onClick={() => setLive(true)}>现场模式（全屏）</Button>
         {canDraw && <Button type="primary" disabled={!aid || prizes.length === 0} onClick={() => setEditing({ activityId: aid, apId: prizes[0]?.apId, name: '', repeatPolicy: 1, batchSize: 1 })}>新建轮次</Button>}
+        <Button disabled={!aid || busy} onClick={() => void verifyAll()}>整场复算校验</Button>
       </Space>
-      {state && (
-        <div>
-          <Typography.Text type="secondary">预览（与大屏同一组件，抽奖模式：{MODE_LABEL[state.drawMode] ?? '-'}）</Typography.Text>
-          <div style={{ maxWidth: 960 }}>
-            {!live && <Stage state={state} reveal={reveal} spinMs={spinMs} assets={assets} onDone={() => setReveal(null)} />}
-          </div>
-        </div>
-      )}
       {live && state && (
         <LiveStage state={state} reveal={reveal} spinMs={spinMs} assets={assets} busy={busy}
           round={canDraw ? rounds.find((r) => r.status === ROUND.DRAWING) : undefined}
@@ -225,6 +271,14 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
           ),
         }}
       />
+      {state && (
+        <div>
+          <Typography.Text type="secondary">预览（与大屏同一组件，抽奖模式：{MODE_LABEL[state.drawMode] ?? '-'}）</Typography.Text>
+          <div style={{ maxWidth: 960 }}>
+            {!live && <Stage state={state} reveal={reveal} spinMs={spinMs} assets={assets} onDone={() => setReveal(null)} />}
+          </div>
+        </div>
+      )}
       <Modal open={!!editing} title={editing?.id ? '编辑轮次' : '新建轮次'} onCancel={() => setEditing(null)} destroyOnClose
         onOk={() => editing && void act(() => rd.roundUpsert({ ...(editing as rd.RoundInput), activityId: aid ?? 0 }), '已保存。', async () => { setEditing(null); await reload(); })}>
         <Form layout="vertical">

@@ -57,6 +57,20 @@ pub fn data_reset(
             "请填写重置理由（200 字以内）。",
         ));
     }
+    // 抽奖进行中的数据还没有定论，不允许重置
+    let busy: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM draw_round WHERE status IN (2,3)",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(dberr)?;
+    if busy > 0 {
+        return Err(CoreError::with_msg(
+            ErrorCode::StateConflict,
+            format!("还有 {busy} 个轮次处于开奖中或待确认，不能重置。请先在“抽奖控制台”确认或作废这些轮次。"),
+        ));
+    }
     let protect = backup::create(
         conn,
         who,

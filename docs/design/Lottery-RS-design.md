@@ -1841,3 +1841,13 @@ lottery-rs/
 - **设置键**：`display.sfx_enabled`（默认开）、`display.sfx_theme`（classic|electronic|drum）。
 - **事件**：`window://close-requested`、`display://assets`。
 - **输入约束**：工号 `[A-Za-z0-9_.-]{1,32}`；姓名/部门 ≤50 且不含 `< > ; " ` \ { } =`。
+
+## 附录：0.2.1 变更（2026-12-24，以本附录覆盖正文对应条目）
+
+- **权限**：内置 operator 不含 `setting:edit`；内置角色权限启动时与程序版本同步。`prize_page` 允许 `prize:manage` 或 `activity:edit`。
+- **账号**：`auth_change_password` 旧密码错误计入登录锁定。
+- **轮次**：`confirm` 事务内复算校验，不一致返回 E4008 且保持待确认；补抽轮 `remainingQty` 包含弃奖名额；`ActivityPrize` 增加 `redrawQty`。
+- **数据重置**：存在开奖中/待确认轮次时返回 E1005。
+- **设置键**：新增内部键 `help.builtin_version`（不在设置页展示）。
+- **界面**：控制台与向导第 8 步顶部增加下一步引导；“整场复算校验”；中奖核验、抽奖回看增加公平性报告导出。
+

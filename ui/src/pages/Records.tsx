@@ -84,6 +84,14 @@ export default function Records() {
     });
   };
 
+  const exportReport = async () => {
+    if (!filter.activityId) return message.warning('请先选择活动。');
+    await act(async () => {
+      const f = await ops.fairnessReport(filter.activityId as number);
+      downloadBase64(f.dataBase64, f.mime, `公平性报告-${dateStamp()}.html`);
+    });
+  };
+
   const rowActions = (r: WinRecord) => (
     <Space>
       {can('record:claim') && r.claimStatus === 0 && <a onClick={() => void claim([r.id])}>核销</a>}
@@ -100,6 +108,7 @@ export default function Records() {
         <SearchBox style={{ width: 240 }} placeholder="姓名 / 工号 / 确认码" onSearch={(v) => { list.setPage(1); setFilter({ ...filter, keyword: v }); }} />
         <Button onClick={() => void exportLedger(false)}>导出台账</Button>
         <Button onClick={() => void exportLedger(true)}>导出未领取清单</Button>
+        <Button onClick={() => void exportReport()}>导出公平性报告</Button>
       </Space>
       {stats && (
         <Space size={32}>

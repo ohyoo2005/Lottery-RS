@@ -195,7 +195,7 @@ export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable
       <Space wrap style={{ marginBottom: 12 }}>
         <SearchBox placeholder="姓名 / 工号 / 部门" style={{ width: 200 }} onSearch={(v) => { setPage(1); setKeyword(v); }} />
         {canEdit && (
-          <Popconfirm title="加入名单库全部人员？" description="已在池内的不会重复，回收站人员不会加入。" okText="加入" cancelText="取消"
+          <Popconfirm title="加入名单库全部人员？" description="已在池内的不会重复，回收站人员不会加入；“禁抽”人员加入后，开奖时会自动排除。" okText="加入" cancelText="取消"
             onConfirm={() => act(async () => { const n = await activityPoolAdd(d.id); message.success(`新增 ${n} 人。`); }, undefined, done)}>
             <Button>加入全部人员</Button>
           </Popconfirm>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Select, Space, Spin, Steps, Typography } from 'antd';
-import { activityGet, activityPage, activitySetStatus, participantPage, prizePage, type Activity, type ActivityDetail } from '../api/prep';
+import { activityGet, activityPage, participantPage, prizePage, type Activity, type ActivityDetail } from '../api/prep';
 import { can } from '../api/session';
-import { act, showError } from '../utils/useAsync';
+import { showError } from '../utils/useAsync';
 import MediaSettings from '../components/MediaSettings';
 import { ActivityModal, PoolTab, PrizesTab, RulesTab } from './Activities';
 import Lottery from './Lottery';
@@ -10,7 +10,7 @@ import Participants from './Participants';
 import Prizes from './Prizes';
 import StyleTab from './StyleTab';
 
-const STEPS = ['导入名单', '建立奖项', '创建活动', '奖项名额', '名单池', '中奖规则（可选）', '大屏与声音', '轮次与开奖'];
+const STEPS = ['导入名单', '建立奖项', '创建活动', '奖项名额', '名单池', '中奖规则（可选）', '大屏与声音', '开始抽奖'];
 
 /** 抽奖配置向导：把一场抽奖需要的全部配置按顺序放在一页里完成。 */
 export default function Wizard() {
@@ -76,10 +76,6 @@ export default function Wizard() {
       );
       default: return detail && (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          {detail.status !== 1 && (
-            <Alert type="warning" showIcon message="活动还没有激活，激活后才能开奖。"
-              action={can('activity:draw') && <Button type="primary" onClick={() => void act(() => activitySetStatus(detail.id, 'activate'), '活动已激活。', refresh)}>激活活动</Button>} />
-          )}
           <Lottery key={detail.id} activityId={detail.id} />
         </Space>
       );

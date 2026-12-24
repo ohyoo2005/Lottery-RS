@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { theme } from 'antd';
 import SearchBox from '../components/SearchBox';
 import { cleanText, required } from '../utils/validators';
 import { Button, Card, Empty, Form, Input, InputNumber, Menu, Modal, Popconfirm, Space, Typography } from 'antd';
@@ -17,17 +16,16 @@ export default function Help() {
   const cur = items.find((a) => a.id === selId);
   const cats = [...new Set(items.map((a) => a.category))];
   const edit = can('help:edit');
-  const { token } = theme.useToken();
 
   return (
     <div style={{ display: 'flex', gap: 16 }}>
-      <div style={{ width: 260 }}>
+      <Card style={{ width: 280, alignSelf: 'flex-start', minHeight: 360 }} styles={{ body: { padding: 12 } }}>
         <SearchBox placeholder="搜索使用说明" style={{ width: '100%', marginBottom: 8 }} onSearch={setKeyword} />
-        <Menu mode="inline" selectedKeys={selId ? [String(selId)] : []} onClick={(e) => setSelId(Number(e.key))}
+        <Menu mode="inline" style={{ borderInlineEnd: 'none' }} selectedKeys={selId ? [String(selId)] : []} onClick={(e) => setSelId(Number(e.key))}
           items={cats.map((c) => ({ key: `c-${c}`, label: c, type: 'group' as const, children: items.filter((a) => a.category === c).map((a) => ({ key: String(a.id), label: a.title })) }))} />
         {edit && <Button block style={{ marginTop: 8 }} onClick={() => setEditing('new')}>新增文章</Button>}
-      </div>
-      <Card style={{ flex: 1, minWidth: 0, background: token.colorFillTertiary, alignSelf: 'flex-start', minHeight: 360 }}>
+      </Card>
+      <Card style={{ flex: 1, minWidth: 0, alignSelf: 'flex-start', minHeight: 360 }}>
         {cur ? (
           <>
             <Space style={{ float: 'right' }}>

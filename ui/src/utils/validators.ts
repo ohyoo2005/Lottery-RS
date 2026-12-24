@@ -15,20 +15,33 @@ const FORBIDDEN = /[<>;"`\\{}=\p{Cc}]/gu;
 /** 多行文字（理由、说明）只挡尖括号与换行、制表以外的控制字符。 */
 const FORBIDDEN_MULTI = /[<>]|(?![\n\r\t])\p{Cc}/gu;
 
-export const cleanText = (v: string | undefined) => (v ?? '').replace(FORBIDDEN, '');
-export const cleanMultiline = (v: string | undefined) => (v ?? '').replace(FORBIDDEN_MULTI, '');
-export const cleanStaffNo = (v: string | undefined) => (v ?? '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 32);
-export const cleanUsername = (v: string | undefined) => (v ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 32);
-export const cleanCode = (v: string | undefined) => (v ?? '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 32);
-export const cleanDictCode = (v: string | undefined) => (v ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
-/** 确认码：大写字母与数字（旧系统迁移的确认码长度不一，故只限字符集与上限）。 */
-export const cleanClaimCode = (v: string | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32);
-export const cleanDigits = (v: string | undefined, max: number) => (v ?? '').replace(/\D/g, '').slice(0, max);
+let notify: () => void = () => undefined;
+/** 输入内容被过滤掉时的提示回调（应用启动时装上）。 */
+export function setRejectNotifier(fn: () => void): void {
+  notify = fn;
+}
+function kept(raw: string, out: string): string {
+  if (out.length < raw.length) notify();
+  return out;
+}
+const strip = (v: string | undefined, bad: RegExp, max = Infinity) => kept(v ?? '', (v ?? '').replace(bad, '').slice(0, max));
 
-/** 手机号：只留数字，去掉 +86 前缀，最多 11 位。 */
+export const cleanText = (v: string | undefined) => strip(v, FORBIDDEN);
+export const cleanMultiline = (v: string | undefined) => strip(v, FORBIDDEN_MULTI);
+export const cleanStaffNo = (v: string | undefined) => strip(v, /[^A-Za-z0-9_.-]/g, 32);
+export const cleanUsername = (v: string | undefined) => strip(v, /[^A-Za-z0-9_]/g, 32);
+export const cleanCode = (v: string | undefined) => strip(v?.toLowerCase(), /[^a-z0-9_]/g, 32);
+export const cleanDictCode = (v: string | undefined) => strip(v, /[^A-Za-z0-9_-]/g, 32);
+/** 确认码：大写字母与数字（旧系统迁移的确认码长度不一，故只限字符集与上限）。扫码枪带的空白与连字符静默忽略。 */
+export const cleanClaimCode = (v: string | undefined) => strip(v?.toUpperCase().replace(/[\s-]/g, ''), /[^A-Z0-9]/g, 32);
+export const cleanDigits = (v: string | undefined, max: number) => strip(v, /\D/g, max);
+
+/** 手机号：只留数字，去掉 +86 前缀，最多 11 位。常见分隔符静默忽略。 */
 export function cleanPhone(v: string | undefined): string {
-  let d = (v ?? '').replace(/\D/g, '');
+  const raw = (v ?? '').replace(/[\s()+-]/g, '');
+  let d = raw.replace(/\D/g, '');
   if (d.length === 13 && d.startsWith('86')) d = d.slice(2);
+  else kept(raw, d.slice(0, 11));
   return d.slice(0, 11);
 }
 

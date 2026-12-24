@@ -330,9 +330,13 @@ pub fn prize_page(
     size: i64,
     now: i64,
 ) -> ApiResponse<Page<PrizeView>> {
-    read(s, token, Access::Perm("prize:manage"), now, |c, _| {
-        pz::page(c, keyword.as_deref(), enabled, PageReq { page, size })
-    })
+    read(
+        s,
+        token,
+        Access::AnyPerm(&["prize:manage", "activity:edit"]),
+        now,
+        |c, _| pz::page(c, keyword.as_deref(), enabled, PageReq { page, size }),
+    )
 }
 
 pub fn prize_upsert(s: &AppState, token: &str, req: PrizeReq, now: i64) -> ApiResponse<i64> {

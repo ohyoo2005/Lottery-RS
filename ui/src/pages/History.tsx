@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import { Alert, Button, Card, Empty, Select, Space, Table, Tag, Typography } from 'antd';
 import * as rd from '../api/round';
-import { showError } from '../utils/useAsync';
+import { fairnessReport } from '../api/ops';
+import { dateStamp, downloadBase64 } from '../utils/files';
+import { act, showError } from '../utils/useAsync';
 import { clientPager } from '../utils/pagination';
 
 const EVENT_LABEL: Record<string, string> = {
@@ -13,6 +15,7 @@ const EVENT_LABEL: Record<string, string> = {
 /** 抽奖回看（§16.1）：按轮次展示事件时间线、中奖名单与公平性复算。只读。 */
 export default function History() {
   const [acts, setActs] = useState<{ id: number; name: string }[]>([]);
+  const [aid, setAid] = useState<number>();
   const [rounds, setRounds] = useState<rd.Round[]>([]);
   const [round, setRound] = useState<rd.Round>();
   const [events, setEvents] = useState<rd.DrawEvent[]>([]);
@@ -24,6 +27,7 @@ export default function History() {
   }, []);
 
   const pickActivity = (id: number) => {
+    setAid(id);
     setRound(undefined);
     setReport(null);
     rd.roundList(id).then(setRounds).catch(showError);
@@ -43,6 +47,7 @@ export default function History() {
         <Select placeholder="选择轮次" style={{ width: 320 }} value={round?.id} onChange={pickRound}
           options={rounds.map((r) => ({ value: r.id, label: `${r.prizeName} · ${r.name}（${r.statusLabel}）` }))} />
         {round && <Button onClick={() => rd.fairnessVerify(round.id).then(setReport).catch(showError)}>复算验证</Button>}
+        {aid !== undefined && <Button onClick={() => void act(async () => { const f = await fairnessReport(aid); downloadBase64(f.dataBase64, f.mime, `公平性报告-${dateStamp()}.html`); })}>导出公平性报告</Button>}
       </Space>
       {!round && <Empty description="请先选择活动和轮次" />}
       {report && (

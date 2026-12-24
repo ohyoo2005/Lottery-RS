@@ -46,13 +46,13 @@ export const FIXTURES: Overrides = {
     { seq: 2, ts: 0, username: 'admin', action: 'LOGIN_FAILED', targetKind: 'user', targetId: '1', detail: { reason: 'bad_password' }, hash: 'x' },
     { seq: 1, ts: 0, username: 'admin', action: 'ROUND_VOID', targetKind: 'round', targetId: '3', detail: { reason: '现场重抽' }, hash: 'y' },
   ]),
-  sys_info: { version: '0.2.0', schemaVersion: 4, dbBytes: 4096, freeBytes: 1e9, auditCount: 2, keyringDegraded: false },
+  sys_info: { version: '0.2.1', schemaVersion: 4, dbBytes: 4096, freeBytes: 1e9, auditCount: 2, keyringDegraded: false },
   sys_recover_note: null,
   backup_list: [],
   ops_db_stats: [],
   history_activities: [activity],
   activity_style_get: {},
-  app_about: { version: '0.2.0', exeSha256: null },
+  app_about: { version: '0.2.1', exeSha256: null },
   data_reset: 1,
   help_page: [{ id: 1, category: '入门', title: '快速开始', content: '<p>第一步</p>', sortOrder: 0 }],
   sw_page: pageOf([]),
@@ -70,6 +70,7 @@ export async function mockTauri(page: Page, overrides: Overrides = {}, fail: Rec
     const listeners: { id: number; event: string; handler: number }[] = [];
     let next = 1;
     w.__calls = calls;
+    w.__data = data;
     w.__emit = (event: string, payload: unknown) => listeners
       .filter((l) => l.event === event)
       .forEach((l) => callbacks.get(l.handler)?.({ event, id: l.id, payload }));
@@ -107,6 +108,12 @@ export const callsOf = (page: Page, cmd: string) => page.evaluate(
 export const emit = (page: Page, event: string, payload: unknown = null) => page.evaluate(
   ([e, p]) => (window as unknown as { __emit: (e: string, p: unknown) => void }).__emit(e as string, p),
   [event, payload] as const,
+);
+
+/** 运行中改写某个命令的返回值，用来模拟状态推进。 */
+export const setData = (page: Page, cmd: string, value: unknown) => page.evaluate(
+  ([c, v]) => { (window as unknown as { __data: Record<string, unknown> }).__data[c as string] = v; },
+  [cmd, value] as const,
 );
 
 export async function login(page: Page) {

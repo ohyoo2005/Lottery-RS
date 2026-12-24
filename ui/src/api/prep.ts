@@ -131,6 +131,8 @@ export interface ActivityPrize {
   totalQty: number;
   drawnQty: number;
   remainingQty: number;
+  /** 弃奖空出、可补抽的名额。 */
+  redrawQty?: number;
   sortOrder: number;
   unlockHint: string;
 }
