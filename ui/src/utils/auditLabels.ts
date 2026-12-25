@@ -8,7 +8,7 @@ export const ACTION_LABEL: Record<string, string> = {
   ACTIVITY_STATUS_CHANGE: '变更活动状态', ACTIVITY_UPDATE: '修改活动', ADMIN_VERIFY_FAILED: '管理员验证失败',
   AUDIT_EXPORT: '导出审计日志', AUDIT_VERIFY: '校验审计链', BACKUP_CREATE: '创建备份', BACKUP_PRUNE: '清理备份',
   BACKUP_RESTORE: '恢复备份', DATA_RESET: '数据重置', DICT_UPDATE: '修改字典', FAIRNESS_REPORT: '生成公平性报告',
-  FAIRNESS_VERIFY: '复算验证', HELP_UPDATE: '修改使用说明', LOGIN: '登录', LOGIN_FAILED: '登录失败', LOGOUT: '退出登录',
+  FAIRNESS_VERIFY: '复算验证', GAME_CLOSE: '结束抽奖品场次', GAME_OPEN: '开始抽奖品场次', GAME_TURN: '抽奖品上场抽取', GAME_VOID: '作废抽奖品场次', HELP_UPDATE: '修改使用说明', LOGIN: '登录', LOGIN_FAILED: '登录失败', LOGOUT: '退出登录',
   LOTTERY_DRAW: '抽奖', MEDIA_REMOVE: '移除大屏素材', MEDIA_UPDATE: '更新大屏素材', MIGRATION_RUN: '数据迁移',
   PARTICIPANT_CREATE: '新增人员', PARTICIPANT_DELETE: '删除人员', PARTICIPANT_EXPORT: '导出名单',
   PARTICIPANT_EXPORT_PLAIN: '导出明文手机号', PARTICIPANT_IMPORT: '导入名单', PARTICIPANT_PURGE: '彻底删除人员',

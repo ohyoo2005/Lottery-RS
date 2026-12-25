@@ -132,6 +132,16 @@ pub fn app_exit(app: AppHandle) {
     app.exit(0);
 }
 
+/// 当前接入的屏幕数量（镜像显示算一块）。读取失败按 1 处理。
+#[tauri::command]
+pub fn display_monitors(app: AppHandle) -> ApiResponse<usize> {
+    let n = app
+        .get_webview_window("main")
+        .and_then(|w| w.available_monitors().ok())
+        .map_or(1, |m| m.len());
+    ApiResponse::ok(n.max(1))
+}
+
 /// 大屏窗口已打开时切到无标题栏全屏；返回是否存在大屏窗口。
 #[tauri::command]
 pub fn display_present(app: AppHandle) -> ApiResponse<bool> {

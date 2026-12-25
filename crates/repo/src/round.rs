@@ -144,6 +144,187 @@ pub struct DisplayState {
     pub style: Value,
     pub round: Option<RoundView>,
     pub winners: Vec<WinnerView>,
+    /// 滚动 / 转盘上展示的真实候选人姓名（冻结池内仍可中奖的人，只作表演）
+    pub candidates: Vec<String>,
+    /// 当前应展示“抽奖品”场次时给出，此时忽略 round
+    pub game: Option<GameBoard>,
+}
+
+/// 大屏上的“抽奖品”盘面：只含姓名、部门与奖项，不含工号与领奖码。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameBoard {
+    pub id: i64,
+    pub name: String,
+    pub status: i64,
+    pub seed_hash: String,
+    pub segments: Vec<Segment>,
+    pub turns: Vec<BoardTurn>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    /// `None` 为空签
+    pub ap_id: Option<i64>,
+    pub label: String,
+    pub left: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardTurn {
+    pub seq: i64,
+    pub name: String,
+    pub department: String,
+    pub ap_id: Option<i64>,
+    pub prize_name: Option<String>,
+}
+
+/// 中奖榜单（按奖项分组，只含已确认的结果）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HonorGroup {
+    pub prize_name: String,
+    pub winners: Vec<HonorName>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HonorName {
+    pub name: String,
+    pub department: String,
+    /// 仅同名同部门时给出，用于区分
+    pub staff_no: Option<String>,
+}
+
+pub fn honor_roll(conn: &Connection, activity_id: i64) -> R<Vec<HonorGroup>> {
+    let mut st = conn
+        .prepare(
+            "SELECT w.ap_id, w.prize_name, w.name, w.department, w.staff_no,
+                    (SELECT COUNT(DISTINCT x.participant_id) FROM win_record x
+                      WHERE x.activity_id=w.activity_id AND x.name=w.name AND x.department=w.department)
+             FROM win_record w JOIN draw_round r ON r.id=w.round_id
+             WHERE w.activity_id=?1 AND r.status=?2 AND w.claim_status IN (0,1)
+             ORDER BY w.prize_level, w.ap_id, w.id",
+        )
+        .map_err(dberr)?;
+    let rows = st
+        .query_map(params![activity_id, ROUND_FINISHED], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, i64>(5)?,
+            ))
+        })
+        .map_err(dberr)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(dberr)?;
+    let mut out: Vec<(i64, HonorGroup)> = Vec::new();
+    for (ap, prize_name, name, department, staff_no, same) in rows {
+        let item = HonorName {
+            name,
+            department,
+            staff_no: (same > 1).then_some(staff_no),
+        };
+        match out.last_mut() {
+            Some((a, g)) if *a == ap => g.winners.push(item),
+            _ => out.push((
+                ap,
+                HonorGroup {
+                    prize_name,
+                    winners: vec![item],
+                },
+            )),
+        }
+    }
+    Ok(out.into_iter().map(|x| x.1).collect())
+}
+
+/// 从冻结池里等间隔取至多 24 个仍可中奖的姓名（确定性，不引入随机源）。
+fn candidate_names(conn: &Connection, round_id: i64) -> R<Vec<String>> {
+    let row = load(conn, round_id)?;
+    if row.status != ROUND_FROZEN && row.status != ROUND_DRAWING && row.status != ROUND_PENDING {
+        return Ok(vec![]);
+    }
+    let blocked = blocked_ids(conn, &row, round_id)?;
+    let mut st = conn
+        .prepare(
+            "SELECT p.id, p.name FROM draw_round d JOIN pool_member m ON m.snapshot_id=d.pool_snapshot_id
+             JOIN participant p ON p.id=m.participant_id WHERE d.id=?1 ORDER BY p.id",
+        )
+        .map_err(dberr)?;
+    let all: Vec<String> = st
+        .query_map(params![round_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(dberr)?
+        .filter_map(Result::ok)
+        .filter(|x| !blocked.contains(&x.0))
+        .map(|x| x.1)
+        .collect();
+    let step = all.len().div_ceil(24).max(1);
+    Ok(all.into_iter().step_by(step).collect())
+}
+
+/// 进行中的场次优先；否则取“最近结束的场次”与“最近的抽人轮次”中较新的一个。
+fn board(conn: &Connection, activity_id: i64, round_id: Option<i64>) -> R<Option<GameBoard>> {
+    let Some(g) = crate::game::latest(conn, activity_id)? else {
+        return Ok(None);
+    };
+    if g.status != ROUND_DRAWING {
+        if let Some(r) = round_id {
+            let newer: bool = conn
+                .query_row(
+                    "SELECT COALESCE(r.started_at, r.frozen_at, r.created_at) >= COALESCE(g.closed_at, g.created_at)
+                     FROM draw_round r, prize_game g WHERE r.id=?1 AND g.id=?2",
+                    params![r, g.id],
+                    |x| x.get(0),
+                )
+                .map_err(dberr)?;
+            if newer {
+                return Ok(None);
+            }
+        }
+    }
+    let mut segments: Vec<Segment> = g
+        .items
+        .iter()
+        .map(|i| Segment {
+            ap_id: Some(i.ap_id),
+            label: i.prize_name.clone(),
+            left: i.left,
+        })
+        .collect();
+    if g.blank_count > 0 {
+        segments.push(Segment {
+            ap_id: None,
+            label: "谢谢参与".into(),
+            left: g.blank_left,
+        });
+    }
+    let turns = g
+        .turns
+        .into_iter()
+        .map(|t| BoardTurn {
+            seq: t.seq,
+            name: t.name,
+            department: t.department,
+            ap_id: t.ap_id,
+            prize_name: t.prize_name,
+        })
+        .collect();
+    Ok(Some(GameBoard {
+        id: g.id,
+        name: g.name,
+        status: g.status,
+        seed_hash: g.seed_hash,
+        segments,
+        turns,
+    }))
 }
 
 // ───────── 读取 ─────────
@@ -285,8 +466,8 @@ pub fn display_state(conn: &Connection, activity_id: i64) -> R<DisplayState> {
         .ok_or_else(|| CoreError::new(ErrorCode::NotFound))?;
     let rid: Option<i64> = conn
         .query_row(
-            "SELECT id FROM draw_round WHERE activity_id=?1
-             ORDER BY (status IN (1,2,3)) DESC, id DESC LIMIT 1",
+            "SELECT id FROM draw_round WHERE activity_id=?1 AND status<>0 AND kind<>2
+             ORDER BY (status IN (1,2,3)) DESC, COALESCE(started_at, frozen_at, created_at) DESC, id DESC LIMIT 1",
             params![activity_id],
             |r| r.get(0),
         )
@@ -296,7 +477,14 @@ pub fn display_state(conn: &Connection, activity_id: i64) -> R<DisplayState> {
         Some(id) => (Some(get(conn, id)?), winners(conn, id, false)?),
         None => (None, vec![]),
     };
+    let candidates = match rid {
+        Some(id) => candidate_names(conn, id)?,
+        None => vec![],
+    };
+    let game = board(conn, activity_id, rid)?;
     Ok(DisplayState {
+        candidates,
+        game,
         activity_id,
         activity_name: name,
         draw_mode: mode,
@@ -310,7 +498,9 @@ pub fn display_state(conn: &Connection, activity_id: i64) -> R<DisplayState> {
 /// 启动扫描（§11.5 崩溃矩阵）：仍处于“开奖中”的轮次，提示人工核验后收束或重抽。
 pub fn unfinished(conn: &Connection) -> R<Vec<RoundView>> {
     let mut st = conn
-        .prepare(&format!("{ROUND_SQL} WHERE r.status=?1 ORDER BY r.id"))
+        .prepare(&format!(
+            "{ROUND_SQL} WHERE r.kind<>2 AND r.status=?1 ORDER BY r.id"
+        ))
         .map_err(dberr)?;
     let rows = st
         .query_map(params![ROUND_DRAWING], map_round)
@@ -322,17 +512,17 @@ pub fn unfinished(conn: &Connection) -> R<Vec<RoundView>> {
 
 // ───────── 内部工具 ─────────
 
-struct Row {
-    activity_id: i64,
-    ap_id: i64,
-    prize_id: i64,
-    status: i64,
-    policy: i64,
-    batch: i64,
-    kind: i64,
+pub(crate) struct Row {
+    pub(crate) activity_id: i64,
+    pub(crate) ap_id: i64,
+    pub(crate) prize_id: i64,
+    pub(crate) status: i64,
+    pub(crate) policy: i64,
+    pub(crate) batch: i64,
+    pub(crate) kind: i64,
 }
 
-fn load(tx: &Transaction<'_>, id: i64) -> R<Row> {
+pub(crate) fn load(tx: &Connection, id: i64) -> R<Row> {
     tx.query_row(
         "SELECT r.activity_id, r.ap_id, ap.prize_id, r.status, r.repeat_policy, r.batch_size, r.kind
          FROM draw_round r JOIN activity_prize ap ON ap.id=r.ap_id WHERE r.id=?1",
@@ -354,7 +544,7 @@ fn load(tx: &Transaction<'_>, id: i64) -> R<Row> {
     .ok_or_else(|| CoreError::new(ErrorCode::NotFound))
 }
 
-fn remaining(tx: &Transaction<'_>, ap_id: i64) -> R<i64> {
+pub(crate) fn remaining(tx: &Transaction<'_>, ap_id: i64) -> R<i64> {
     tx.query_row(
         "SELECT remaining_qty FROM v_activity_prize_progress WHERE ap_id=?1",
         params![ap_id],
@@ -388,7 +578,17 @@ fn activity_status(tx: &Transaction<'_>, id: i64) -> R<i64> {
     .map_err(dberr)
 }
 
-fn require_active(tx: &Transaction<'_>, activity_id: i64) -> R<()> {
+fn reject_game_round(r: &Row) -> R<()> {
+    if r.kind == KIND_GAME {
+        return Err(CoreError::with_msg(
+            ErrorCode::IllegalTransition,
+            "这是“抽奖品”场次的记录，请在抽奖控制台的“抽奖品”区域操作。",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn require_active(tx: &Transaction<'_>, activity_id: i64) -> R<()> {
     if activity_status(tx, activity_id)? != ACT_ACTIVE {
         return Err(CoreError::new(ErrorCode::ActivityInactive));
     }
@@ -408,7 +608,7 @@ fn set_status(tx: &Transaction<'_>, id: i64, from: i64, to: i64) -> R<()> {
     Ok(())
 }
 
-fn push_event(
+pub(crate) fn push_event(
     tx: &Transaction<'_>,
     round: i64,
     now: i64,
@@ -467,6 +667,22 @@ pub fn upsert(conn: &mut Connection, who: Actor<'_>, req: &UpsertReq, now: i64) 
         Some(id) => load(&tx, id)?.kind,
         None => 0,
     };
+    // 一个奖项只建一个轮次；弃奖或提前收束留下的名额走“补抽”
+    if kind == 0 {
+        let used: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM draw_round WHERE ap_id=?1 AND status<>?2 AND id<>?3",
+                params![req.ap_id, ROUND_VOIDED, req.id.unwrap_or(0)],
+                |r| r.get(0),
+            )
+            .map_err(dberr)?;
+        if used > 0 {
+            return Err(CoreError::with_msg(
+                ErrorCode::StateConflict,
+                "该奖项已经建过轮次，请选择其他奖项。剩余名额请在原轮次上点“补抽”。",
+            ));
+        }
+    }
     let left = quota_left(&tx, req.ap_id, kind)?;
     if left < req.batch_size {
         return Err(CoreError::with_msg(
@@ -713,6 +929,19 @@ pub fn start(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()> 
     let r = load(&tx, id)?;
     let to = next_round_status(r.status, RoundAction::Start)?;
     require_active(&tx, r.activity_id)?;
+    let games: i64 = tx
+        .query_row(
+            "SELECT COUNT(*) FROM prize_game WHERE activity_id=?1 AND status=?2",
+            params![r.activity_id, ROUND_DRAWING],
+            |x| x.get(0),
+        )
+        .map_err(dberr)?;
+    if games > 0 {
+        return Err(CoreError::with_msg(
+            ErrorCode::StateConflict,
+            "“抽奖品”还在进行中，请先结束本场，再开始抽人轮次。",
+        ));
+    }
     let has_hash: Option<String> = tx
         .query_row(
             "SELECT seed_hash FROM draw_round WHERE id=?1",
@@ -806,14 +1035,14 @@ fn seed_key() -> Option<lottery_core::crypto::MasterKey> {
 }
 
 /// 落库形态：32 字节 = 明文（降级）；其余 = 密文。
-fn seal_seed(seed: &Seed) -> R<Vec<u8>> {
+pub(crate) fn seal_seed(seed: &Seed) -> R<Vec<u8>> {
     match seed_key() {
         Some(k) => lottery_core::crypto::seal_secret(&k, seed),
         None => Ok(seed.to_vec()),
     }
 }
 
-fn open_seed(blob: Vec<u8>) -> R<Seed> {
+pub(crate) fn open_seed(blob: Vec<u8>) -> R<Seed> {
     let plain = if blob.len() == 32 {
         blob
     } else {
@@ -825,7 +1054,7 @@ fn open_seed(blob: Vec<u8>) -> R<Seed> {
         .map_err(|_| CoreError::new(ErrorCode::PoolMismatch))
 }
 
-fn read_seed(tx: &Transaction<'_>, id: i64) -> R<(Seed, String)> {
+pub(crate) fn read_seed(tx: &Transaction<'_>, id: i64) -> R<(Seed, String)> {
     let (blob, sh): (Option<Vec<u8>>, Option<String>) = tx
         .query_row(
             "SELECT seed, seed_hash FROM draw_round WHERE id=?1",
@@ -843,6 +1072,7 @@ fn read_seed(tx: &Transaction<'_>, id: i64) -> R<(Seed, String)> {
 pub fn draw(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<DrawOutcome> {
     let tx = begin(conn)?;
     let r = load(&tx, id)?;
+    reject_game_round(&r)?;
     next_round_status(r.status, RoundAction::Draw)?;
     require_active(&tx, r.activity_id)?;
     let left = quota_left(&tx, r.ap_id, r.kind)?;
@@ -988,7 +1218,7 @@ fn winners_after(tx: &Transaction<'_>, round: i64, after_seq: i64) -> R<Vec<Winn
     Ok(all.into_iter().filter(|w| w.seq > after_seq).collect())
 }
 
-fn unique_claim_code(tx: &Transaction<'_>) -> R<String> {
+pub(crate) fn unique_claim_code(tx: &Transaction<'_>) -> R<String> {
     for _ in 0..8 {
         let c = new_claim_code()?;
         let n: i64 = tx
@@ -1052,7 +1282,7 @@ fn fixed_ids(tx: &Transaction<'_>, r: &Row) -> R<Vec<i64>> {
     Ok(v)
 }
 
-fn blocked_ids(tx: &Transaction<'_>, r: &Row, round_id: i64) -> R<std::collections::HashSet<i64>> {
+fn blocked_ids(tx: &Connection, r: &Row, round_id: i64) -> R<std::collections::HashSet<i64>> {
     let mut set = std::collections::HashSet::new();
     let mut add = |sql: &str, ps: &[&dyn rusqlite::ToSql]| -> R<()> {
         let mut st = tx.prepare(sql).map_err(dberr)?;
@@ -1093,6 +1323,7 @@ fn blocked_ids(tx: &Transaction<'_>, r: &Row, round_id: i64) -> R<std::collectio
 pub fn finish(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()> {
     let tx = begin(conn)?;
     let r = load(&tx, id)?;
+    reject_game_round(&r)?;
     let to = next_round_status(r.status, RoundAction::Finish)?;
     let n: i64 = tx
         .query_row(
@@ -1125,6 +1356,7 @@ pub fn finish(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()>
 pub fn confirm(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()> {
     let tx = begin(conn)?;
     let r = load(&tx, id)?;
+    reject_game_round(&r)?;
     let to = next_round_status(r.status, RoundAction::Confirm)?;
     // 结果生效前自动复算一次：种子、名单池、抽取事件、中奖记录四者必须互相对得上
     ensure_verifiable(&tx, id)?;
@@ -1192,6 +1424,7 @@ pub fn void(conn: &mut Connection, who: Actor<'_>, id: i64, reason: &str, now: i
     }
     let tx = begin(conn)?;
     let r = load(&tx, id)?;
+    reject_game_round(&r)?;
     let to = next_round_status(r.status, RoundAction::Void)?;
     set_status(&tx, id, r.status, to)?;
     tx.execute(
@@ -1324,6 +1557,45 @@ pub fn verify(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Ver
         .map(|s| snapshot_hash(s) == s.member_hash)
         .unwrap_or(true);
     let revealed = r.status >= ROUND_PENDING;
+    // 抽奖品的容器轮次没有名单快照，按整场的签复算
+    if r.kind == KIND_GAME {
+        let game_id: i64 = tx
+            .query_row(
+                "SELECT game_id FROM prize_game_item WHERE round_id=?1",
+                params![id],
+                |x| x.get(0),
+            )
+            .map_err(dberr)?;
+        let g = crate::game::get(&tx, game_id)?;
+        let c = crate::game::check(&tx, game_id)?;
+        let rep = VerifyReport {
+            round_id: id,
+            status: r.status,
+            seed_hash: Some(g.seed_hash),
+            member_hash: None,
+            revealed,
+            seed_hash_ok: revealed.then_some(c.ok),
+            seed_hex: g.seed_hex,
+            member_hash_ok: true,
+            draws: vec![DrawCheck {
+                draw_index: 0,
+                ok: c.ok,
+                note: c.note,
+            }],
+            ok: c.ok,
+        };
+        audit_tx(
+            &tx,
+            now,
+            who,
+            "FAIRNESS_VERIFY",
+            "round",
+            &id.to_string(),
+            json!({"ok": rep.ok, "revealed": revealed}),
+        )?;
+        tx.commit().map_err(dberr)?;
+        return Ok(rep);
+    }
     let mut rep = VerifyReport {
         round_id: id,
         status: r.status,

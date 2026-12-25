@@ -8,7 +8,7 @@ import { act, showError } from '../utils/useAsync';
 import { clientPager } from '../utils/pagination';
 
 const EVENT_LABEL: Record<string, string> = {
-  freeze: '冻结名单池', unfreeze: '解除冻结', start: '开始', draw: '抽取', finish: '结束抽取',
+  freeze: '冻结名单池', unfreeze: '解除冻结', start: '开始', draw: '抽取', finish: '结束抽取', game_open: '抽奖品开场',
   confirm: '确认结果', void: '作废本轮', redraw: '补抽建轮',
 };
 

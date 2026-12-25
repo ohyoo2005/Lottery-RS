@@ -9,7 +9,7 @@
 - `ErrorCode` 是错误码**唯一权威源**：新增码要在 `error_codes!` 宏里同时写中文文案（含下一步）；测试会校验唯一性/中文/句号。
 
 ## 模块
-`error`（错误码）· `constants` · `permission`（53 个权限码、继承、内置角色、中文名）· `password` · `session`（令牌与锁定）· `crypto`（AES-256-GCM、掩码、主密钥、恢复码、备份封装、种子封存、旧系统解密）· `keystore`（trait）· `audit`（哈希链）· `activity`（活动状态机与校验）· `draw`（轮次状态机、commit-reveal、确定性抽取、领奖码）· `roster`（名单校验/敏感词/输入字符口径）· `xlsx`（防公式注入）· `settings`（键白名单与校验）· `style`（大屏样式 Schema/预设/对比度）· `sanitize`（HTML 白名单清洗）。
+`error`（错误码）· `constants` · `permission`（53 个权限码、继承、内置角色、中文名）· `password` · `session`（令牌与锁定）· `crypto`（AES-256-GCM、掩码、主密钥、恢复码、备份封装、种子封存、旧系统解密）· `keystore`（trait）· `audit`（哈希链）· `activity`（活动状态机与校验）· `draw`（轮次状态机、commit-reveal、确定性抽取、抽奖品洗签 `shuffle_tickets`/`game_hash`（`GAME_ALGO_VER`）、领奖码）· `roster`（名单校验/敏感词/输入字符口径）· `xlsx`（防公式注入）· `settings`（键白名单与校验）· `style`（大屏样式 Schema/预设/对比度）· `sanitize`（HTML 白名单清洗）。
 
 ## 易错点
 - 改 `ErrorCode` / 权限码 / 常量后运行 `cargo run -p lottery-core --example gen_constants` 并提交 `ui/src/gen/`。

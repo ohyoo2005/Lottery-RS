@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod admin;
+mod game;
 mod keystore;
 mod m5;
 mod ops;
@@ -290,6 +291,13 @@ fn main() {
             m5::ops_data_browse,
             m5::migrate_from_v1,
             m5::app_about,
+            game::game_open,
+            game::game_latest,
+            game::game_candidates,
+            game::game_turn,
+            game::game_close,
+            game::game_void,
+            game::honor_roll,
             round::history_activities,
             round::round_list,
             round::round_get,
@@ -315,6 +323,7 @@ fn main() {
             window::window_to_tray,
             window::app_exit,
             window::display_present,
+            window::display_monitors,
             stage::stage_assets_get,
             stage::stage_view_set,
             stage::media_set,

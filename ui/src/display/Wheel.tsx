@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { angleAt, layoutSectors, pegsCrossed, stopAngle, type Arc } from './motion';
 
 /**
- * 传统中式大转盘（结构参考 lucky-canvas：外环 / 扇区 / 中心按钮，自绘 SVG，未引入该库）。
- * 纯表演：中奖结果早已在事务里确定（红线 F2），这里不含任何随机数（红线 T1），
- * 指针停在“本轮奖项”扇区上，随后由舞台公布名单。
+ * 传统中式大转盘（自绘 SVG）。纯表演：停在哪一格由传入的 target 决定（红线 F2）。
+ * 转动带阻尼：越过一点再回摆；指针拨片经过分界钉时摆动，并触发一次“嗒”声。
  */
-const SECTORS = 8;
-const STEP = 360 / SECTORS;
-const WORDS = ['福', '禄', '寿', '喜'];
+export interface WheelSector {
+  label: string;
+  /** 扇区大小按此比例分配（抽奖品为剩余签数，姓名转盘全部为 1） */
+  weight: number;
+  blank?: boolean;
+}
+
 const BULBS = 24;
 const C = 200;
 
@@ -16,35 +20,61 @@ const point = (r: number, deg: number): [number, number] => {
   return [C + r * Math.cos(a), C + r * Math.sin(a)];
 };
 
-const sector = (i: number, r: number): string => {
-  const [x1, y1] = point(r, i * STEP - STEP / 2);
-  const [x2, y2] = point(r, i * STEP + STEP / 2);
-  return `M${C},${C} L${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2} Z`;
+const sector = (a: Arc, r: number): string => {
+  if (a.span >= 359.99) return `M${C},${C - r} A${r},${r} 0 1 1 ${C - 0.01},${C - r} Z`;
+  const [x1, y1] = point(r, a.start);
+  const [x2, y2] = point(r, a.start + a.span);
+  return `M${C},${C} L${x1},${y1} A${r},${r} 0 ${a.span > 180 ? 1 : 0} 1 ${x2},${y2} Z`;
 };
 
-/** 第 n 次转动的终点角度：停在偶数（奖项名）扇区内，偏移量随次数变化，看起来不呆板。 */
-export function wheelTarget(prev: number, spin: number, turns: number): number {
-  const index = (spin % (SECTORS / 2)) * 2;
-  const offset = ((spin * 7) % 21) - 10;
-  return (Math.ceil(prev / 360) + turns) * 360 - index * STEP + offset;
+interface Props {
+  sectors: WheelSector[];
+  /** 本次要停到的扇区；null 表示静止 */
+  target: number | null;
+  durationMs: number;
+  simple: boolean;
+  onTick?: () => void;
 }
 
-export default function Wheel({ prizeName, spinning, spinMs, simple }: { prizeName: string; spinning: boolean; spinMs: number; simple: boolean }) {
-  const [deg, setDeg] = useState(0);
+export default function Wheel({ sectors, target, durationMs, simple, onTick }: Props) {
+  const arcs = layoutSectors(sectors.map((s) => s.weight), 18);
+  const rotor = useRef<SVGGElement>(null);
+  const flapper = useRef<SVGPathElement>(null);
+  const deg = useRef(0);
   const spins = useRef(0);
-  const duration = Math.max(600, spinMs - 700);
+  const live = useRef({ arcs, onTick });
+  live.current = { arcs, onTick };
+  const spinning = target !== null;
 
   useEffect(() => {
-    if (!spinning) return;
-    // 先让静止状态画出来，下一帧再改角度，过渡动画才会生效
-    const id = window.setTimeout(() => {
-      spins.current += 1;
-      setDeg((d) => wheelTarget(d, spins.current, simple ? 3 : Math.max(5, Math.round(duration / 600))));
-    }, 30);
-    return () => window.clearTimeout(id);
-  }, [spinning, duration, simple]);
-
-  const label = Array.from(prizeName || '大奖').slice(0, 4);
+    if (target === null) return;
+    spins.current += 1;
+    const from = deg.current;
+    const turns = simple ? 3 : Math.max(5, Math.round(durationMs / 700));
+    const to = stopAngle(live.current.arcs, target, from, spins.current, turns);
+    let id = 0;
+    let lastTick = 0;
+    const t0 = performance.now();
+    const frame = (t: number) => {
+      const next = angleAt((t - t0) / durationMs, from, to);
+      const hit = pegsCrossed(live.current.arcs, deg.current, next) > 0;
+      deg.current = next;
+      if (rotor.current) rotor.current.style.transform = `rotate(${next}deg)`;
+      // 拨片被钉子顶起后弹回
+      if (flapper.current) {
+        if (hit && t - lastTick > 45) {
+          lastTick = t;
+          live.current.onTick?.();
+        }
+        const k = Math.max(0, 1 - (t - lastTick) / 110);
+        flapper.current.style.transform = `rotate(${-22 * k}deg)`;
+      }
+      if (t - t0 < durationMs) id = requestAnimationFrame(frame);
+      else if (flapper.current) flapper.current.style.transform = 'rotate(0deg)';
+    };
+    id = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(id);
+  }, [target, durationMs, simple]);
 
   return (
     <svg data-testid="wheel" data-spinning={spinning} viewBox="0 0 400 400" style={{ height: '100%', maxWidth: '100%', textShadow: 'none', filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.45))' }}>
@@ -62,31 +92,31 @@ export default function Wheel({ prizeName, spinning, spinMs, simple }: { prizeNa
         </linearGradient>
       </defs>
 
-      {/* 外圈红框与金边 */}
       <circle cx={C} cy={C} r={197} fill="url(#wheel-gold)" />
       <circle cx={C} cy={C} r={191} fill="url(#wheel-rim)" />
       <circle cx={C} cy={C} r={164} fill="url(#wheel-gold)" />
 
-      {/* 转动部分 */}
-      <g style={{ transform: `rotate(${deg}deg)`, transformOrigin: `${C}px ${C}px`, transition: spinning ? `transform ${duration}ms cubic-bezier(0.15, 0.7, 0.1, 1)` : 'none' }}>
-        {Array.from({ length: SECTORS }, (_, i) => {
-          const isPrize = i % 2 === 0;
-          const color = isPrize ? '#b80f0a' : '#ffe9a6';
+      <g ref={rotor} style={{ transform: `rotate(${deg.current}deg)`, transformOrigin: `${C}px ${C}px` }}>
+        {sectors.map((s, i) => {
+          const a = arcs[i];
+          if (!a || a.span <= 0) return null;
+          const light = i % 2 === 0;
+          const fill = s.blank ? '#8d6e63' : light ? '#fff5d6' : '#d7261e';
+          const color = s.blank || !light ? '#ffe9a6' : '#b80f0a';
+          const chars = Array.from(s.label).slice(0, 4);
+          const size = chars.length > 3 || a.span < 26 ? 15 : 20;
           return (
             <g key={i}>
-              <path d={sector(i, 158)} fill={isPrize ? '#fff5d6' : '#d7261e'} stroke="#f0b429" strokeWidth={2.5} />
-              <g transform={`rotate(${i * STEP} ${C} ${C})`} fill={color} fontWeight={800} textAnchor="middle">
-                {isPrize
-                  ? label.map((ch, j) => <text key={j} x={C} y={(label.length > 3 ? 62 : 67) + j * (label.length > 3 ? 17 : 21)} fontSize={label.length > 3 ? 16 : 20}>{ch}</text>)
-                  : <text x={C} y={98} fontSize={34}>{WORDS[(i - 1) / 2]}</text>}
+              <path d={sector(a, 158)} fill={fill} stroke="#f0b429" strokeWidth={2.5} />
+              <g transform={`rotate(${a.start + a.span / 2} ${C} ${C})`} fill={color} fontWeight={800} textAnchor="middle">
+                {chars.map((ch, j) => <text key={j} x={C} y={64 + j * (size + 1)} fontSize={size}>{ch}</text>)}
               </g>
-              <circle cx={point(150, i * STEP + STEP / 2)[0]} cy={point(150, i * STEP + STEP / 2)[1]} r={3.5} fill="#f0b429" />
             </g>
           );
         })}
+        {arcs.map((a, i) => a.span > 0 && <circle key={i} cx={point(157, a.start)[0]} cy={point(157, a.start)[1]} r={4.5} fill="#fff1a8" stroke="#8f0b0b" />)}
       </g>
 
-      {/* 彩灯 */}
       {Array.from({ length: BULBS }, (_, i) => {
         const [x, y] = point(178, (i * 360) / BULBS);
         return (
@@ -95,11 +125,13 @@ export default function Wheel({ prizeName, spinning, spinMs, simple }: { prizeNa
         );
       })}
 
-      {/* 中心按钮与指针 */}
-      <path d={`M${C},${C - 74} L${C - 20},${C - 34} L${C + 20},${C - 34} Z`} fill="url(#wheel-gold)" stroke="#8f0b0b" strokeWidth={2.5} />
-      <circle cx={C} cy={C} r={48} fill="url(#wheel-gold)" stroke="#8f0b0b" strokeWidth={2} />
-      <circle cx={C} cy={C} r={38} fill="#d7261e" stroke="#fff1a8" strokeWidth={2} />
-      <text x={C} y={C + 10} textAnchor="middle" fontSize={28} fontWeight={800} fill="#fff1a8">抽奖</text>
+      {/* 指针固定在顶部外圈，向下指入盘面 */}
+      <path ref={flapper} d={`M${C - 15},6 L${C + 15},6 L${C},62 Z`} fill="url(#wheel-gold)" stroke="#8f0b0b" strokeWidth={2.5} style={{ transformOrigin: `${C}px 14px` }} />
+      <circle cx={C} cy={14} r={6} fill="#8f0b0b" />
+
+      {/* 中心徽记（装饰，不是按钮） */}
+      <circle cx={C} cy={C} r={34} fill="url(#wheel-gold)" stroke="#8f0b0b" strokeWidth={2} />
+      <text x={C} y={C + 12} textAnchor="middle" fontSize={34} fontWeight={800} fill="#a80f0f">福</text>
     </svg>
   );
 }

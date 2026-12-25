@@ -66,7 +66,29 @@ export interface DisplayState {
   style: Record<string, unknown>;
   round: Round | null;
   winners: Winner[];
+  candidates?: string[];
+  game?: GameBoard | null;
 }
+export interface Segment { apId: number | null; label: string; left: number }
+export interface BoardTurn { seq: number; name: string; department: string; apId: number | null; prizeName: string | null }
+export interface GameBoard { id: number; name: string; status: number; seedHash: string; segments: Segment[]; turns: BoardTurn[] }
+export interface HonorGroup { prizeName: string; winners: { name: string; department: string; staffNo: string | null }[] }
+export interface GameTurn extends BoardTurn { participantId: number; staffNo: string; claimCode: string | null }
+export interface Game {
+  id: number;
+  activityId: number;
+  name: string;
+  status: number;
+  blankCount: number;
+  blankLeft: number;
+  ticketsLeft: number;
+  allowWinners: boolean;
+  seedHash: string;
+  items: { apId: number; roundId: number; prizeName: string; qty: number; left: number }[];
+  turns: GameTurn[];
+}
+export interface GameInput { activityId: number; name: string; apIds: number[]; blankCount: number; allowWinners: boolean }
+export interface Candidate { id: number; staffNo: string; name: string; department: string }
 export interface VerifyReport {
   roundId: number;
   status: number;
@@ -109,3 +131,10 @@ export interface DrawEvent {
 }
 export const drawEventList = (roundId: number) => c<DrawEvent[]>('draw_event_list', { roundId });
 export const historyActivities = () => c<{ id: number; name: string }[]>('history_activities');
+export const honorRoll = (activityId: number) => c<HonorGroup[]>('honor_roll', { activityId });
+export const gameOpen = (req: GameInput) => c<number>('game_open', { req });
+export const gameLatest = (activityId: number) => c<Game | null>('game_latest', { activityId });
+export const gameCandidates = (id: number, keyword: string) => c<Candidate[]>('game_candidates', { id, keyword });
+export const gameTurn = (id: number, participantId: number) => c<GameTurn>('game_turn', { id, participantId });
+export const gameClose = (id: number) => c<null>('game_close', { id });
+export const gameVoid = (id: number, reason: string) => c<null>('game_void', { id, reason });
