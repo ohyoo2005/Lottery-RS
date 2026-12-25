@@ -138,6 +138,21 @@ pub fn set(conn: &mut Connection, who: Actor<'_>, req: &SetReq, now: i64) -> R<V
                 "工号 {no} 的人员已被“禁抽”，不能设为内定。请先解除禁抽。"
             )));
         }
+        // 内定对象必须在本活动名单池里，否则开奖时抽不到
+        if let (true, Some(a)) = (req.rule_type == RULE_FIXED, req.activity_id) {
+            let in_pool: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM activity_member WHERE activity_id=?1 AND participant_id=?2",
+                    params![a, pid],
+                    |r| r.get(0),
+                )
+                .map_err(dberr)?;
+            if in_pool == 0 {
+                return Err(conflict(format!(
+                    "工号 {no} 的人员不在本活动名单池中，开奖时抽不到。请先到“名单池”把他加入，再设置内定。"
+                )));
+            }
+        }
         let clash: i64 = tx
             .query_row(
                 "SELECT COUNT(*) FROM staff_prize_rule

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Button, Space, Typography } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Space } from 'antd';
 import Stage from '../display/Stage';
+import { useControls } from '../display/useControls';
 import StageControls from './StageControls';
 import { windowFullscreen, type StageAssets } from '../api/shell';
 import type { DisplayState, Round, Winner } from '../api/round';
@@ -19,38 +20,50 @@ interface Props {
   onExit: () => void;
 }
 
-/** 单屏现场模式：主窗口切无标题栏全屏，只留舞台与底部操作条。与大屏共用 Stage（红线 U3）。 */
+/** 单屏现场模式：舞台铺满全屏，操作条悬浮且自动隐藏。与大屏共用 Stage（红线 U3）。 */
 export default function LiveStage({ state, reveal, spinMs, assets, round, busy, onDraw, onFinish, onDone, onExit }: Props) {
   const [muted, setMuted] = useState(false);
+  const visible = useControls();
+  const canDraw = !!round && !busy && round.remainingQty > 0 && reveal === null;
+  const draw = useRef<() => void>(() => undefined);
+  draw.current = () => { if (round && canDraw) onDraw(round); };
+
   useEffect(() => {
     void windowFullscreen(true).catch(() => undefined);
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onExit(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onExit();
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (e.type === 'keydown' && !e.repeat) draw.current();
+      }
+    };
     window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
     return () => {
       window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
       void windowFullscreen(false).catch(() => undefined);
     };
     // 仅在进入/离开现场模式时切换窗口
   }, []);
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1500, display: 'flex', flexDirection: 'column', background: '#000' }}>
-      <div style={{ flex: 1, minHeight: 0 }}>
-        <Stage fill state={state} reveal={reveal} spinMs={spinMs} assets={assets} sound muted={muted} onDone={onDone} />
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1500, background: '#000', cursor: visible ? 'auto' : 'none' }}>
+      <Stage fill state={state} reveal={reveal} spinMs={spinMs} assets={assets} sound muted={muted} onDone={onDone} />
+      <div data-testid="live-controls" style={{ position: 'absolute', left: 0, right: 0, bottom: 14, display: 'flex', justifyContent: 'center', opacity: visible ? 1 : 0, pointerEvents: visible ? 'auto' : 'none', transition: 'opacity 0.3s' }}>
+        <Space style={{ background: 'rgba(0,0,0,0.35)', padding: '8px 14px', borderRadius: 999 }}>
+          {round && (
+            <>
+              <Button type="primary" disabled={!canDraw} onClick={() => draw.current()}>
+                抽取一批（{Math.min(round.batchSize, round.remainingQty)} 人）· 空格
+              </Button>
+              <Button ghost disabled={busy || reveal !== null} onClick={() => onFinish(round)}>收束本轮</Button>
+            </>
+          )}
+          <Button ghost onClick={onExit}>退出现场模式（Esc）</Button>
+        </Space>
       </div>
-      <Space style={{ justifyContent: 'center', padding: 10 }}>
-        {round && (
-          <>
-            <Button type="primary" size="large" disabled={busy || round.remainingQty <= 0 || reveal !== null} onClick={() => onDraw(round)}>
-              抽取一批（{Math.min(round.batchSize, round.remainingQty)} 人）
-            </Button>
-            <Button size="large" disabled={busy || reveal !== null} onClick={() => onFinish(round)}>收束本轮</Button>
-          </>
-        )}
-        <Button size="large" onClick={onExit}>退出现场模式（Esc）</Button>
-        {!round && <Typography.Text style={{ color: '#bbb' }}>当前没有开奖中的轮次</Typography.Text>}
-      </Space>
-      <StageControls muted={muted} onMute={() => setMuted((m) => !m)} />
+      <StageControls muted={muted} visible={visible} onMute={() => setMuted((m) => !m)} />
     </div>
   );
 }

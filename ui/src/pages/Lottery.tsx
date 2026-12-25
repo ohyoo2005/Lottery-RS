@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
-import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { activityGet, activityPage, activitySetStatus, type Activity, type ActivityDetail } from '../api/prep';
 import { drawGuide, type GuideAction } from '../utils/drawGuide';
 import * as rd from '../api/round';
@@ -9,9 +9,12 @@ import { can } from '../api/session';
 import Stage, { MODE_LABEL } from '../display/Stage';
 import { act, showError } from '../utils/useAsync';
 import LiveStage from '../components/LiveStage';
-import { displayPresent, stageAssetsGet, type StageAssets } from '../api/shell';
+import { displayPresent, stageAssetsGet, stageViewSet, type StageAssets } from '../api/shell';
 import { clientPager } from '../utils/pagination';
 import { cleanMultiline, cleanText } from '../utils/validators';
+
+// 预览是否收起：只记在内存里，切换页面后保持
+let previewHiddenMemo = false;
 
 /** 抽奖控制台：轮次四步（准备→开始→抽取→确认）+ 预览 + 复算验证。预览与大屏共用 Stage（红线 U3）。 */
 export default function Lottery({ activityId }: { activityId?: number } = {}) {
@@ -29,6 +32,12 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
   const [unfinished, setUnfinished] = useState<Round[]>([]);
   const [wizard, setWizard] = useState(false);
   const canDraw = can('lottery:draw');
+  const [previewHidden, setPreviewHidden] = useState(previewHiddenMemo);
+  const showRoundInfo = assets?.showRoundInfo ?? true;
+  const showRemaining = assets?.showRemaining ?? true;
+  const setView = (info: boolean, remaining: boolean) => act(() => stageViewSet(info, remaining), undefined, async () => {
+    setAssets(await stageAssetsGet());
+  });
   const spinMs = Math.max(1, assets?.spinSecs ?? 4) * 1000;
 
   useEffect(() => {
@@ -59,6 +68,13 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
     void reload();
   }, [reload]);
 
+  // 预览收起且不在现场模式时没有舞台来结束表演，按同样时长解除“抽取中”状态
+  useEffect(() => {
+    if (!reveal || live || !previewHidden) return;
+    const t = window.setTimeout(() => setReveal(null), spinMs);
+    return () => window.clearTimeout(t);
+  }, [reveal, live, previewHidden, spinMs]);
+
   // 大屏窗口就绪后补发一次当前数据
   useEffect(() => {
     const off = listen('display://ready', () => state && void emit('display://cfg', state));
@@ -87,7 +103,8 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
     try {
       const out = await rd.roundDraw(r.id);
       setReveal(out.winners); // 事务已提交，表演开始（红线 F2）
-      if (out.quotaFull) message.info('名额已抽满，可以“收束本轮”。');
+      // 画面上已经显示剩余名额时不再弹提示，免得投屏时打扰观众
+      if (out.quotaFull && !(showRoundInfo && showRemaining)) message.info('名额已抽满，可以“收束本轮”。');
     } catch (e) {
       showError(e);
     } finally {
@@ -96,14 +113,14 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
     }
   };
 
-  const openWin = async (kind: 'display' | 'preview') => {
+  const openWin = async (kind: 'display') => {
     if (!aid) return;
     try {
       await rd.windowOpen(kind, aid);
       setTimeout(() => state && void emit('display://cfg', state), 800);
     } catch (e) {
       showError(e);
-      message.info('已切换为单窗口模式：请直接使用下方预览区作为大屏。');
+      message.info('没能打开投屏窗口：请改用“本屏全屏放映”。');
     }
   };
 
@@ -231,11 +248,23 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
       />
       <Space wrap>
         <Select style={{ width: 280 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: `${a.name}（${a.status === 1 ? '进行中' : '未激活/已结束'}）` }))} />
-        <Button disabled={!aid} onClick={() => void openWin('display')}>打开大屏</Button>
-        <Button disabled={!aid} onClick={() => void openWin('preview')}>独立预览窗口</Button>
-        <Button disabled={!aid || !state} onClick={() => setLive(true)}>现场模式（全屏）</Button>
+        <Tooltip title="接了投影仪或第二块屏幕（扩展模式）时用：单独开一个大屏窗口拖过去，本屏继续操作。">
+          <Button disabled={!aid} onClick={() => void openWin('display')}>投屏到第二屏幕</Button>
+        </Tooltip>
+        <Tooltip title="只有一块屏幕或屏幕复制时用：本窗口全屏放映，空格抽取，Esc 退出，按钮自动隐藏。">
+          <Button disabled={!aid || !state} onClick={() => setLive(true)}>本屏全屏放映</Button>
+        </Tooltip>
         {canDraw && <Button type="primary" disabled={!aid || prizes.length === 0} onClick={() => setEditing({ activityId: aid, apId: prizes[0]?.apId, name: '', repeatPolicy: 1, batchSize: 1 })}>新建轮次</Button>}
         <Button disabled={!aid || busy} onClick={() => void verifyAll()}>整场复算校验</Button>
+      </Space>
+      <Space wrap size={16}>
+        <Button size="small" onClick={() => { previewHiddenMemo = !previewHidden; setPreviewHidden(!previewHidden); }}>{previewHidden ? '显示预览' : '隐藏预览'}</Button>
+        {canDraw && (
+          <>
+            <Space size={6}><Switch size="small" aria-label="大屏显示轮次信息" checked={showRoundInfo} onChange={(v) => void setView(v, showRemaining)} />大屏显示轮次信息</Space>
+            <Space size={6}><Switch size="small" aria-label="大屏显示已抽与剩余名额" checked={showRoundInfo && showRemaining} disabled={!showRoundInfo} onChange={(v) => void setView(showRoundInfo, v)} />显示已抽 / 剩余名额</Space>
+          </>
+        )}
       </Space>
       {live && state && (
         <LiveStage state={state} reveal={reveal} spinMs={spinMs} assets={assets} busy={busy}
@@ -243,6 +272,14 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
           onDraw={(r) => void doDraw(r)}
           onFinish={(r) => void run(() => rd.roundFinish(r.id), '本轮已收束，请退出现场模式后确认结果。')}
           onDone={() => setReveal(null)} onExit={() => setLive(false)} />
+      )}
+      {state && !previewHidden && (
+        <div>
+          <Typography.Text type="secondary">预览（与大屏同一组件，抽奖模式：{MODE_LABEL[state.drawMode] ?? '-'}）</Typography.Text>
+          <div style={{ maxWidth: 640 }}>
+            {!live && <Stage state={state} reveal={reveal} spinMs={spinMs} assets={assets} onDone={() => setReveal(null)} />}
+          </div>
+        </div>
       )}
       <Table<Round>
         rowKey="id"
@@ -271,14 +308,6 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
           ),
         }}
       />
-      {state && (
-        <div>
-          <Typography.Text type="secondary">预览（与大屏同一组件，抽奖模式：{MODE_LABEL[state.drawMode] ?? '-'}）</Typography.Text>
-          <div style={{ maxWidth: 960 }}>
-            {!live && <Stage state={state} reveal={reveal} spinMs={spinMs} assets={assets} onDone={() => setReveal(null)} />}
-          </div>
-        </div>
-      )}
       <Modal open={!!editing} title={editing?.id ? '编辑轮次' : '新建轮次'} onCancel={() => setEditing(null)} destroyOnClose
         onOk={() => editing && void act(() => rd.roundUpsert({ ...(editing as rd.RoundInput), activityId: aid ?? 0 }), '已保存。', async () => { setEditing(null); await reload(); })}>
         <Form layout="vertical">

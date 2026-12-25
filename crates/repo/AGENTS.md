@@ -29,3 +29,4 @@
 - 认证业务失败（密码错、锁定）也要 COMMIT 计数与审计；对外不区分“用户不存在”和“密码错误”。
 - repo 结构体直接 `Serialize/Deserialize`（camelCase）作为 DTO。
 - 测试用 `open_in_memory()`；故意改 `audit_log` 的行标 `redline-ok`；`docs/testdata/` 样例被测试读取，改校验规则时同步 `scripts/gen_testdata.py`。
+- 内定规则要求人员在 `activity_member`；`ensure_fixed_reachable` 在冻结与开始时拒绝抽不到的情况；本奖项已兑现的内定不再重复指定（`draw_event.fixedCandidates` 记录实际参与的名单，复算沿用）。

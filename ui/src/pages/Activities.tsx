@@ -150,7 +150,7 @@ export function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editab
   const cols: ColumnsType<ActivityPrize> = [
     { title: '奖项', dataIndex: 'prizeName' },
     { title: '总数', dataIndex: 'totalQty', width: 90, render: (v: number, r) => editable && can('activity:edit') ? (
-      <InputNumber min={r.drawnQty} max={100000} precision={0} defaultValue={v} size="small"
+      <InputNumber min={Math.max(1, r.drawnQty)} max={100000} precision={0} defaultValue={v} size="small"
         onBlur={(e) => { const n = Number(e.target.value); if (n !== v && Number.isFinite(n)) void act(() => activityPrizeUpdate(r.apId, n, r.unlockHint), '数量已更新。', onChange); }} />) : v },
     { title: '已占用', dataIndex: 'drawnQty', width: 80 },
     { title: '剩余', dataIndex: 'remainingQty', width: 80 },
@@ -168,7 +168,7 @@ export function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editab
           <Form.Item name="prizeId" label="奖项" rules={[{ required: true, message: '请选择奖项' }]}>
             <Select options={prizes.filter((p) => !bound.has(p.id)).map((p) => ({ value: p.id, label: p.name }))} placeholder="仅显示已启用且未绑定的奖项" />
           </Form.Item>
-          <Form.Item name="qty" label="名额"><InputNumber min={0} max={100000} precision={0} /></Form.Item>
+          <Form.Item name="qty" label="名额"><InputNumber min={1} max={100000} precision={0} /></Form.Item>
         </Form>
       </Modal>
     </div>
@@ -293,8 +293,13 @@ function RemoveRule({ r, onDone }: { r: Rule; onDone: () => void }) {
 
 function RuleModal({ d, type, onClose, onDone }: { d: ActivityDetail; type: 1 | 2; onClose: () => void; onDone: () => void }) {
   const [form] = Form.useForm();
-  const [opts, setOpts] = useState<Participant[]>([]);
-  const search = (k: string) => { participantPage({ keyword: cleanText(k).slice(0, 50) || undefined }, 1, 20).then((p) => setOpts(p.items)).catch(showError); };
+  const [opts, setOpts] = useState<{ id: number; name: string; staffNo: string }[]>([]);
+  // 内定只能从本活动名单池里选，否则开奖时抽不到
+  const search = (k: string) => {
+    const q = cleanText(k).slice(0, 50) || undefined;
+    const list = type === 1 ? activityPoolPage(d.id, q, 1, 20) : participantPage({ keyword: q }, 1, 20);
+    list.then((p) => setOpts(p.items)).catch(showError);
+  };
   useEffect(() => search(''), []);
   return (
     <Modal open title={type === 1 ? '设置内定（将公开披露）' : '设置禁止中此奖'} okText="保存" cancelText="取消" onCancel={onClose} destroyOnClose
@@ -305,7 +310,7 @@ function RuleModal({ d, type, onClose, onDone }: { d: ActivityDetail; type: 1 | 
           <Select options={d.prizes.map((p) => ({ value: p.prizeId, label: `${p.prizeName}（${p.totalQty} 个）` }))} />
         </Form.Item>
         <Form.Item name="ids" label="人员" rules={[{ required: true, message: '请选择人员' }]}>
-          <Select mode="multiple" maxCount={100} showSearch filterOption={false} onSearch={search} placeholder="输入姓名或工号搜索"
+          <Select mode="multiple" maxCount={100} showSearch filterOption={false} onSearch={search} placeholder={type === 1 ? '从本活动名单池中搜索姓名或工号' : '输入姓名或工号搜索'}
             options={opts.map((p) => ({ value: p.id, label: `${p.name}（${p.staffNo}）` }))} />
         </Form.Item>
         <Form.Item name="reason" label={type === 1 ? '内定理由（必填，将公开披露）' : '理由（选填）'} rules={type === 1 ? [required('内定理由')] : []} normalize={cleanMultiline}>

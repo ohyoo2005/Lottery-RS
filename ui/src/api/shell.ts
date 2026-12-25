@@ -14,6 +14,7 @@ export interface StageAssets {
   spinSecs: number;
   showDepartment: boolean;
   showRemaining: boolean;
+  showRoundInfo: boolean;
 }
 
 export const assetUrl = (a: StageAssets | null, kind: MediaKind): string | undefined => {
@@ -29,6 +30,8 @@ export const appExit = () => call<null>('app_exit');
 export const displayPresent = () => call<boolean>('display_present');
 
 export const stageAssetsGet = () => call<StageAssets>('stage_assets_get');
+export const stageViewSet = (showRoundInfo: boolean, showRemaining: boolean) =>
+  call<null>('stage_view_set', { token: getToken() ?? '', showRoundInfo, showRemaining });
 export const mediaSet = (kind: MediaKind, dataBase64: string) => call<null>('media_set', { token: getToken() ?? '', kind, dataBase64 });
 export const mediaRemove = (kind: MediaKind) => call<null>('media_remove', { token: getToken() ?? '', kind });
 export const diagExport = () => call<FileDto>('diag_export', { token: getToken() ?? '' });

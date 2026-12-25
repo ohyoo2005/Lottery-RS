@@ -31,6 +31,7 @@ pub struct StageAssets {
     pub spin_secs: i64,
     pub show_department: bool,
     pub show_remaining: bool,
+    pub show_round_info: bool,
 }
 
 pub fn stage_assets_get(s: &AppState) -> ApiResponse<StageAssets> {
@@ -58,7 +59,35 @@ pub fn stage_assets_get(s: &AppState) -> ApiResponse<StageAssets> {
             spin_secs: int("draw.spin_min_secs", 4)?,
             show_department: flag("display.show_department")?,
             show_remaining: flag("display.show_prize_remaining")?,
+            show_round_info: flag("display.show_round_info")?,
         })
+    })
+}
+
+/// 现场开关：大屏上是否显示轮次信息行、名额计数。只改这两项显示开关，抽奖操作员即可使用。
+pub fn stage_view_set(
+    s: &AppState,
+    token: &str,
+    show_round_info: bool,
+    show_remaining: bool,
+    now: i64,
+) -> ApiResponse<()> {
+    run(|| {
+        let mut conn = lock_db(&s.db)?;
+        let ctx = authorize(&conn, token, Access::Perm("lottery:draw"), now)?;
+        let who = Actor {
+            id: ctx.user.id,
+            username: &ctx.user.username,
+        };
+        for (key, on) in [
+            ("display.show_round_info", show_round_info),
+            ("display.show_prize_remaining", show_remaining),
+        ] {
+            if setting::get_one(&conn, key)? != Value::Bool(on) {
+                setting::set(&mut conn, who, key, &Value::Bool(on), now)?;
+            }
+        }
+        Ok(())
     })
 }
 

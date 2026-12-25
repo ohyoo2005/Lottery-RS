@@ -253,6 +253,7 @@ fn fixed_rules_need_dedicated_permission_ban_rules_do_not() {
         serde_json::from_value(json!({"activityId":aid,"prizeId":pid,"totalQty":2})).unwrap(),
         T,
     ));
+    ok(activity_pool_add(s, ad, aid, None, T));
     let fixed: SetReq = serde_json::from_value(json!({"activityId":aid,"prizeId":pid,"participantIds":[1],"ruleType":1,"reason":"特别贡献"})).unwrap();
     let ban: SetReq = serde_json::from_value(
         json!({"activityId":aid,"prizeId":pid,"participantIds":[1],"ruleType":2}),
@@ -442,4 +443,21 @@ fn audit_chain_stays_valid_after_a_busy_session() {
     ok(participant_soft_delete(&f.s, &f.admin, vec![1], T));
     let c = f.s.db.lock().unwrap();
     assert!(lottery_repo::audit::verify_all(&c).unwrap().ok());
+}
+
+#[test]
+fn operator_can_toggle_stage_view_without_setting_permission() {
+    let f = fx();
+    ok(crate::media_cmds::stage_view_set(
+        &f.s, &f.op, false, false, T,
+    ));
+    let a = ok(crate::media_cmds::stage_assets_get(&f.s));
+    assert_eq!(a["showRoundInfo"], serde_json::json!(false));
+    assert_eq!(a["showRemaining"], serde_json::json!(false));
+    assert_eq!(
+        code(crate::media_cmds::stage_view_set(
+            &f.s, "bad", true, true, T
+        )),
+        "E1002"
+    );
 }

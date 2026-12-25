@@ -54,7 +54,7 @@ test('向导八步在一页内走完', async ({ page }) => {
     await page.getByRole('button', { name: '下一步' }).click();
     await expect(page.getByText(title)).toBeVisible();
   }
-  await expect(page.getByRole('button', { name: '现场模式（全屏）' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '本屏全屏放映' })).toBeVisible();
   await expect(page.getByTestId('draw-guide')).toContainText('“第一轮”名单池已冻结');
   await shot(page, 'wizard-draw');
 });
