@@ -27,6 +27,8 @@ export const windowIsFullscreen = () => call<boolean>('window_is_fullscreen');
 export const windowMinimize = () => call<null>('window_minimize');
 export const windowToTray = () => call<null>('window_to_tray');
 export const appExit = () => call<null>('app_exit');
+/** 接入的屏幕数（镜像显示算一块）。 */
+export const displayMonitors = () => call<number>('display_monitors');
 export const displayPresent = () => call<boolean>('display_present');
 
 export const stageAssetsGet = () => call<StageAssets>('stage_assets_get');

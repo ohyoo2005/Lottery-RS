@@ -10,6 +10,8 @@ use lottery_core::{CoreError, ErrorCode};
 use lottery_repo::auth::SessionCtx;
 use lottery_repo::common::Actor;
 use lottery_repo::common::PageReq;
+use lottery_repo::game::{self as gm, Candidate, GameTurn, GameView, OpenReq};
+use lottery_repo::round::HonorGroup;
 use lottery_repo::round::{
     self as rd, DisplayState, DrawOutcome, EventView, FreezeResult, RoundView, UpsertReq,
     VerifyReport, WinnerView,
@@ -168,6 +170,72 @@ pub fn round_winners(s: &AppState, token: &str, id: i64, now: i64) -> ApiRespons
     read(s, token, Access::AnyPerm(REVIEW), now, |c| {
         rd::winners(c, id, true)
     })
+}
+
+pub fn honor_roll(
+    s: &AppState,
+    token: &str,
+    activity_id: i64,
+    now: i64,
+) -> ApiResponse<Vec<HonorGroup>> {
+    read(s, token, Access::Perm(CONTROL), now, |c| {
+        rd::honor_roll(c, activity_id)
+    })
+}
+
+// ───────── 抽奖品 ─────────
+
+pub fn game_open(s: &AppState, token: &str, req: OpenReq, now: i64) -> ApiResponse<i64> {
+    if let Err(e) = disk_guard(s) {
+        return ApiResponse::err(&e);
+    }
+    write(s, token, DRAW, now, |c, a| gm::open(c, a, &req, now))
+}
+
+pub fn game_latest(
+    s: &AppState,
+    token: &str,
+    activity_id: i64,
+    now: i64,
+) -> ApiResponse<Option<GameView>> {
+    read(s, token, Access::Perm(CONTROL), now, |c| {
+        gm::latest(c, activity_id)
+    })
+}
+
+pub fn game_candidates(
+    s: &AppState,
+    token: &str,
+    id: i64,
+    keyword: &str,
+    now: i64,
+) -> ApiResponse<Vec<Candidate>> {
+    read(s, token, Access::Perm(CONTROL), now, |c| {
+        gm::candidates(c, id, keyword, 20)
+    })
+}
+
+pub fn game_turn(
+    s: &AppState,
+    token: &str,
+    id: i64,
+    participant_id: i64,
+    now: i64,
+) -> ApiResponse<GameTurn> {
+    if let Err(e) = disk_guard(s) {
+        return ApiResponse::err(&e);
+    }
+    write(s, token, DRAW, now, |c, a| {
+        gm::turn(c, a, id, participant_id, now)
+    })
+}
+
+pub fn game_close(s: &AppState, token: &str, id: i64, now: i64) -> ApiResponse<()> {
+    write(s, token, DRAW, now, |c, a| gm::close(c, a, id, now))
+}
+
+pub fn game_void(s: &AppState, token: &str, id: i64, reason: String, now: i64) -> ApiResponse<()> {
+    write(s, token, DRAW, now, |c, a| gm::void(c, a, id, &reason, now))
 }
 
 /// 大屏与预览共用（红线 U3）：窗口类型只影响展示位置，数据完全相同。

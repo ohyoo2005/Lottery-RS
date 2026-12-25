@@ -32,6 +32,8 @@ pub const POLICY_ANY: i64 = 2;
 
 pub const KIND_NORMAL: i64 = 0;
 pub const KIND_REDRAW: i64 = 1;
+/// 抽奖品场次的容器轮次。
+pub const KIND_GAME: i64 = 2;
 
 pub fn round_status_label(s: i64) -> &'static str {
     match s {
@@ -227,6 +229,42 @@ pub fn pick(
         }
     }
     out
+}
+
+// ---------------------------------------------------------------- 抽奖品（逐人抽签）
+
+/// 抽奖品算法版本。
+pub const GAME_ALGO_VER: &str = "g1-tickets-chacha20";
+
+/// 全部签（奖项 `ap_id`，空签为 0）按种子做 Fisher–Yates 洗牌；第 k 个上场的人拿第 k 张。
+/// 不放回抽取：奖品不会超发，中奖概率等于剩余奖签占比。
+pub fn shuffle_tickets(seed: &Seed, game_id: i64, items: &[(i64, i64)], blanks: i64) -> Vec<i64> {
+    let mut bag: Vec<i64> = Vec::new();
+    for (ap, qty) in items {
+        bag.resize(bag.len() + usize::try_from(*qty).unwrap_or(0), *ap);
+    }
+    bag.resize(bag.len() + usize::try_from(blanks).unwrap_or(0), 0);
+    let mut rng = draw_rng(seed, game_id, 0);
+    let mut i = bag.len();
+    while i > 1 {
+        let j = below(&mut rng, i as u32) as usize;
+        bag.swap(i - 1, j);
+        i -= 1;
+    }
+    bag
+}
+
+/// 公示哈希：同时锁定种子与签的构成，开场后改数量或空签都会对不上。
+pub fn game_hash(seed: &Seed, game_id: i64, items: &[(i64, i64)], blanks: i64) -> String {
+    let mut h = Sha256::new();
+    h.update(b"game-v1");
+    h.update(seed);
+    h.update(game_id.to_be_bytes());
+    for (ap, qty) in items {
+        h.update(format!("{ap}:{qty}\n"));
+    }
+    h.update(format!("blank:{blanks}"));
+    hex::encode(h.finalize())
 }
 
 // ---------------------------------------------------------------- 领奖码

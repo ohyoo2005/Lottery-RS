@@ -6,7 +6,7 @@
 use crate::common::{audit_tx, begin, dberr, Actor, R};
 use lottery_core::activity::RULE_FIXED;
 use lottery_core::constants::ALGO_VER;
-use lottery_core::draw::{round_status_label, ROUND_PENDING};
+use lottery_core::draw::{round_status_label, GAME_ALGO_VER, ROUND_PENDING};
 use lottery_core::{CoreError, ErrorCode};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::json;
@@ -17,6 +17,54 @@ fn esc(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// “抽奖品”场次公示：签的构成、哈希、结束后公开的种子与复算结论。
+fn write_games(conn: &Connection, activity_id: i64, h: &mut String) -> R<()> {
+    let ids: Vec<i64> = {
+        let mut st = conn
+            .prepare("SELECT id FROM prize_game WHERE activity_id=?1 ORDER BY id")
+            .map_err(dberr)?;
+        let v = st
+            .query_map(params![activity_id], |r| r.get(0))
+            .map_err(dberr)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(dberr)?;
+        v
+    };
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let _ = write!(
+        h,
+        "<h2>抽奖品场次</h2><p>开场时公示 seed_hash = SHA256(\"game-v1\" ‖ 种子 ‖ 场次编号 ‖ 各奖项签数 ‖ 空签数)。\
+         全部签按种子一次洗好（算法版本 <code>{GAME_ALGO_VER}</code>），第 k 个上场的人拿第 k 张，不放回；本玩法不支持指定中奖人。</p>\
+         <table><tr><th>场次</th><th>状态</th><th>签的构成</th><th>seed_hash</th><th>种子</th><th>已抽人次</th><th>复算</th></tr>"
+    );
+    for id in ids {
+        let g = crate::game::get(conn, id)?;
+        let mut parts: Vec<String> = g
+            .items
+            .iter()
+            .map(|i| format!("{}×{}（奖项编号 {}）", esc(&i.prize_name), i.qty, i.ap_id))
+            .collect();
+        parts.push(format!("空签×{}", g.blank_count));
+        let _ = write!(
+            h,
+            "<tr><td>{id} · {}</td><td>{}</td><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            esc(&g.name),
+            round_status_label(g.status),
+            parts.join("，"),
+            g.seed_hash,
+            g.seed_hex
+                .map(|s| format!("<code>{s}</code>"))
+                .unwrap_or_else(|| "本场结束前不公开".into()),
+            g.turns.len(),
+            esc(&crate::game::check(conn, id)?.note),
+        );
+    }
+    h.push_str("</table>");
+    Ok(())
 }
 
 pub fn fairness_report(
@@ -55,7 +103,7 @@ pub fn fairness_report(
             .prepare(
                 "SELECT r.id, r.name, r.kind, r.status, r.seed_hash, s.member_hash, s.total, r.seed, r.algo_ver, p.name
                  FROM draw_round r JOIN activity_prize ap ON ap.id=r.ap_id JOIN prize p ON p.id=ap.prize_id
-                 LEFT JOIN pool_snapshot s ON s.id=r.pool_snapshot_id WHERE r.activity_id=?1 ORDER BY r.id",
+                 LEFT JOIN pool_snapshot s ON s.id=r.pool_snapshot_id WHERE r.activity_id=?1 AND r.kind<>2 ORDER BY r.id",
             )
             .map_err(dberr)?;
         let rows = st
@@ -103,6 +151,7 @@ pub fn fairness_report(
             );
         }
     }
+    write_games(conn, activity_id, &mut h)?;
     h.push_str("<h2>三、内定披露</h2>");
     {
         let mut st = conn

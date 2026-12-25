@@ -438,7 +438,8 @@ pub fn purge(
             .query_row(
                 "SELECT (SELECT COUNT(*) FROM win_record WHERE participant_id=?1)
                       + (SELECT COUNT(*) FROM pool_member WHERE participant_id=?1)
-                      + (SELECT COUNT(*) FROM staff_prize_rule WHERE participant_id=?1)",
+                      + (SELECT COUNT(*) FROM staff_prize_rule WHERE participant_id=?1)
+                      + (SELECT COUNT(*) FROM prize_game_turn WHERE participant_id=?1)",
                 params![id],
                 |r| r.get(0),
             )

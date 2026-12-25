@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { DisplayState, Winner } from '../api/round';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ROUND, type DisplayState, type HonorGroup, type Winner } from '../api/round';
 import { resolveStyle } from './style';
 import { stageLayout, winnerSize } from './layout';
 import Wheel from './Wheel';
+import GameStage from './GameStage';
+import HonorBoard from './HonorBoard';
+import { NameSpin } from './Spinners';
+import { nameSectors } from './motion';
 import { StageSound, type SoundConfig } from './sound';
 import { assetUrl, type StageAssets } from '../api/shell';
 
-/** 动画占位字（纯表演，不含任何随机性与真实名单；红线 T1/F2）。 */
-const GLYPHS = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜'.split('');
-export const MODE_LABEL = ['滚动', '转盘', '九宫格', '老虎机'];
+export const MODE_LABEL = ['姓名滚动', '大转盘', '九宫格', '老虎机'];
 
 interface Props {
   state: DisplayState;
@@ -26,6 +28,8 @@ interface Props {
   /** 是否在本舞台出声（内嵌预览不出声）。 */
   sound?: boolean;
   muted?: boolean;
+  /** 非空时展示全场中奖榜单。 */
+  board?: HonorGroup[] | null;
 }
 
 export function soundConfig(a: StageAssets | null | undefined, muted: boolean): SoundConfig {
@@ -83,11 +87,10 @@ function useLowFps(): boolean {
   return low;
 }
 
-export default function Stage({ state, reveal, spinMs, onDone, simple: simpleProp, fill = false, assets, sound = false, muted = false }: Props) {
+export default function Stage({ state, reveal, spinMs, onDone, simple: simpleProp, fill = false, assets, sound = false, muted = false, board = null }: Props) {
   const lowFps = useLowFps();
   const simple = simpleProp ?? lowFps;
   const st = useMemo(() => resolveStyle(state.style), [state.style]);
-  const [tick, setTick] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'spin'>('idle');
   const [shown, setShown] = useState<Winner[]>([]);
   const doneRef = useRef(onDone);
@@ -108,19 +111,20 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
     };
   }, [sound, assets, muted]);
 
-  // 换轮次后不再展示上一轮的结果
-  useEffect(() => setShown([]), [state.round?.id]);
+  // 换轮次、作废后不再展示之前的结果
+  const voided = state.round?.status === ROUND.VOIDED;
+  useEffect(() => setShown([]), [state.round?.id, voided]);
+
+  const getSound = useCallback(() => soundRef.current, []);
+  const onTick = useCallback(() => soundRef.current?.tick(), []);
+  const useWheel = state.drawMode === 1;
+  const motion = Math.max(600, spinMs - 900);
 
   useEffect(() => {
     if (!reveal || reveal.length === 0) return;
     setPhase('spin');
     soundRef.current?.startSpin();
-    const step = window.setInterval(() => {
-      setTick((n) => n + 1);
-      soundRef.current?.tick();
-    }, simple ? 200 : 90);
     const end = window.setTimeout(() => {
-      window.clearInterval(step);
       soundRef.current?.stopSpin();
       soundRef.current?.win();
       setPhase('idle');
@@ -128,16 +132,49 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
       doneRef.current?.();
     }, spinMs);
     return () => {
-      window.clearInterval(step);
       window.clearTimeout(end);
       soundRef.current?.stopSpin();
     };
-  }, [reveal, spinMs, simple]);
+  }, [reveal, spinMs]);
+
+  const round = state.round;
+  const candidates = useMemo(() => state.candidates ?? [], [state.candidates]);
+  // 表演开始时固定候选名单，中途刷新数据不改变盘面
+  const atStart = useRef(candidates);
+  if (phase === 'idle' && !reveal) atStart.current = candidates;
 
   // 无表演时，显示最近一批结果（刷新/新开窗口后可恢复）
-  const idleWinners = shown.length > 0 ? shown : state.winners.slice(-(state.round?.batchSize ?? 1));
-  const round = state.round;
-  const wheel = state.drawMode === 1 && (phase === 'spin' || idleWinners.length === 0);
+  const idleWinners = voided ? [] : shown.length > 0 ? shown : state.winners.slice(-(round?.batchSize ?? 1));
+  // 本轮更早抽出的人：表演中的这一批不提前出现
+  const hidden = new Set((phase === 'spin' || reveal ? (reveal ?? []) : idleWinners).map((w) => w.id));
+  const earlier = voided ? [] : state.winners.filter((w) => !hidden.has(w.id));
+
+  let body: ReactNode;
+  if (board) {
+    body = <HonorBoard groups={board} accent={st.accent} showDepartment={assets?.showDepartment ?? true} />;
+  } else if (state.game) {
+    body = <GameStage key={state.game.id} game={state.game} drawMode={state.drawMode} spinMs={spinMs} simple={simple} accent={st.accent} sound={getSound} />;
+  } else if (phase === 'spin') {
+    const one = useWheel && reveal?.length === 1 ? reveal[0] : undefined;
+    if (one) {
+      const w = nameSectors(atStart.current, one.name, one.seq);
+      body = <Wheel sectors={w.names.map((label) => ({ label, weight: 1 }))} target={w.index} durationMs={motion} simple={simple} onTick={onTick} />;
+    } else {
+      body = <NameSpin mode={state.drawMode} names={atStart.current} count={reveal?.length ?? 1} accent={st.accent} stepMs={simple ? 200 : 90} onTick={onTick} />;
+    }
+  } else if (voided) {
+    body = <div style={{ fontSize: 40 }}>本轮结果已作废，将重新抽取</div>;
+  } else if (idleWinners.length > 0) {
+    body = (
+      <FitBox>
+        <WinnerList winners={idleWinners} accent={st.accent} showDepartment={assets?.showDepartment ?? true} />
+      </FitBox>
+    );
+  } else if (useWheel && round && round.batchSize === 1 && candidates.length > 1) {
+    body = <Wheel sectors={candidates.slice(0, 12).map((label) => ({ label, weight: 1 }))} target={null} durationMs={motion} simple={simple} />;
+  } else {
+    body = <div style={{ fontSize: 36, opacity: 0.85 }}>{round ? '准备就绪，等待开奖' : '暂无进行中的轮次'}</div>;
+  }
 
   return (
     <div
@@ -159,69 +196,24 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
         }}
       >
         <div style={{ textAlign: 'center', fontSize: 48, fontWeight: 700 }}>{st.title || state.activityName}</div>
-        {round && (assets?.showRoundInfo ?? true) && (
+        {!board && !state.game && round && (assets?.showRoundInfo ?? true) && (
           <div data-testid="round-info" style={{ textAlign: 'center', fontSize: 28 }}>
-            {round.prizeName} · {round.name}（{round.statusLabel}）
+            {round.prizeName} · {round.name}
             {(assets?.showRemaining ?? true) && ` · 已抽 ${round.drawnCount} / 剩余名额 ${round.remainingQty}`}
           </div>
         )}
-        {round?.seedHash && st.showSeedHash && (
-          <div style={{ textAlign: 'center', fontSize: 16, opacity: 0.85, wordBreak: 'break-all' }}>
-            公示：名单池 {round.poolTotal} 人 · seed_hash {round.seedHash}
+        {!board && !state.game && round?.seedHash && st.showSeedHash && (
+          <div style={{ textAlign: 'center', fontSize: 16, opacity: 0.85 }}>
+            名单池 {round.poolTotal} 人 · 公平公示码 {round.seedHash.slice(0, 8)}
           </div>
         )}
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-          {wheel ? (
-            <Wheel prizeName={round?.prizeName ?? ''} spinning={phase === 'spin'} spinMs={spinMs} simple={simple} />
-          ) : phase === 'spin' ? (
-            <Spinner mode={state.drawMode} tick={tick} accent={st.accent} count={reveal?.length ?? 1} />
-          ) : idleWinners.length > 0 ? (
-            <FitBox>
-              <WinnerList winners={idleWinners} accent={st.accent} showDepartment={assets?.showDepartment ?? true} />
-            </FitBox>
-          ) : (
-            <div style={{ fontSize: 36, opacity: 0.85 }}>{round ? '准备就绪，等待开奖' : '暂无进行中的轮次'}</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function glyph(i: number): string {
-  return GLYPHS[((i % GLYPHS.length) + GLYPHS.length) % GLYPHS.length] ?? '？';
-}
-
-function Spinner({ mode, tick, accent, count }: { mode: number; tick: number; accent: string; count: number }) {
-  const big = { fontSize: 64, fontWeight: 800, color: accent } as const;
-  if (mode === 2) {
-    return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 90px)', gap: 8 }}>
-        {Array.from({ length: 9 }, (_, i) => (
-          <div key={i} style={{ height: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 36, borderRadius: 8, background: tick % 9 === i ? accent : 'rgba(255,255,255,0.15)', color: tick % 9 === i ? '#000' : 'inherit' }}>
-            {glyph(i + tick)}
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{body}</div>
+        {!board && !state.game && earlier.length > 0 && (
+          <div data-testid="earlier-winners" style={{ fontSize: 18, textAlign: 'center', opacity: 0.9, maxHeight: 56, overflow: 'hidden' }}>
+            本轮已中奖：{earlier.slice(-40).map((w) => w.name).join('、')}{earlier.length > 40 ? ` 等 ${earlier.length} 人` : ''}
           </div>
-        ))}
+        )}
       </div>
-    );
-  }
-  if (mode === 3) {
-    return (
-      <div style={{ display: 'flex', gap: 12 }}>
-        {[0, 1, 2].map((col) => (
-          <div key={col} style={{ width: 90, height: 120, border: `3px solid ${accent}`, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', ...big }}>
-            {glyph(tick * (col + 1) + col * 7)}
-          </div>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div style={big}>
-      {glyph(tick)}
-      {glyph(tick + 5)}
-      {glyph(tick + 11)}
-      <span style={{ fontSize: 20, marginLeft: 12 }}>×{count}</span>
     </div>
   );
 }

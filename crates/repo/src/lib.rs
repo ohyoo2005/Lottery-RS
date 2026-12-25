@@ -13,6 +13,7 @@ pub mod common;
 pub mod db;
 pub mod dbview;
 pub mod error;
+pub mod game;
 pub mod keys;
 pub mod legacy;
 pub mod media;
@@ -56,6 +57,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 4,
         name: "media_asset",
         sql: include_str!("../migrations/V4__media_asset.sql"),
+    },
+    Migration {
+        version: 5,
+        name: "prize_game",
+        sql: include_str!("../migrations/V5__prize_game.sql"),
     },
 ];
 

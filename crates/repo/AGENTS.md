@@ -12,11 +12,12 @@
 ## 模块
 | 模块 | 内容 |
 |------|------|
-| `db` / `migrate` / `schema_tests` | 连接、PRAGMA、迁移器；`migrations/V1–V4` 均冻结 |
+| `db` / `migrate` / `schema_tests` | 连接、PRAGMA、迁移器；`migrations/V1–V5` 均冻结 |
 | `auth` / `users` / `seed` / `keys` | 登录与锁定、账号角色管理、内置角色（启动时同步权限）、主密钥编排 |
 | `participant` / `prize` / `activity` / `rule` | 名单、奖项、活动与名单池、禁抽/内定（开奖进行中不可改） |
 | `setting` / `support` / `seed_defaults` / `media` | 设置、字典/敏感词/帮助、内置数据与使用说明（`HELP_VERSION`）、大屏素材 |
 | `round` | 冻结→开奖→抽取（单事务）→收束→确认（事务内自动复算）/作废/补抽、复算 |
+| `game` | 抽奖品：开场/上场抽取/结束/作废/复算（迁移 V5 三张表）；中奖记录仍写 `win_record` |
 | `win` / `report` / `auditq` / `audit` | 核销与弃奖、台账与公平性报告、审计查询与链校验 |
 | `backup` / `sys` | 备份/镜像、自愈、健康检查、重置 |
 | `pii` / `dbview` / `legacy` | 匿名化与保留期、只读数据浏览、v1.4.1 迁移（预检必须回滚） |
@@ -30,3 +31,5 @@
 - repo 结构体直接 `Serialize/Deserialize`（camelCase）作为 DTO。
 - 测试用 `open_in_memory()`；故意改 `audit_log` 的行标 `redline-ok`；`docs/testdata/` 样例被测试读取，改校验规则时同步 `scripts/gen_testdata.py`。
 - 内定规则要求人员在 `activity_member`；`ensure_fixed_reachable` 在冻结与开始时拒绝抽不到的情况；本奖项已兑现的内定不再重复指定（`draw_event.fixedCandidates` 记录实际参与的名单，复算沿用）。
+- 抽奖品算法变更须升 `GAME_ALGO_VER`；`game_hash` 改动即破坏历史复算。新增引用人员或轮次的表时，同步 `sys::data_reset` 与 `participant::purge`。
+- `display_state` 不展示草稿轮次与容器轮次；候选姓名确定性抽样（不引入随机源）。`honor_roll` 只含已结束且未弃奖/作废的记录。

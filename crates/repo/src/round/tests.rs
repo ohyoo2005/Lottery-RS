@@ -139,6 +139,7 @@ fn freeze_requires_active_activity_and_enough_pool() {
         1,
     )
     .unwrap();
+    delete(&mut c, WHO, r, 1).unwrap();
     let r2 = mk(&mut c, a, ap, 1, 3);
     assert_eq!(
         freeze(&mut c, WHO, r2, 1).unwrap_err().code,
@@ -259,7 +260,8 @@ fn activity_unique_policy_excludes_prior_winners() {
     let w1 = draw(&mut c, WHO, r1, 600).unwrap().winners;
     finish(&mut c, WHO, r1, 601).unwrap();
     confirm(&mut c, WHO, r1, 602).unwrap();
-    let r2 = mk(&mut c, a, ap, 1, 3);
+    let other = bind_second_prize(&mut c, a);
+    let r2 = mk(&mut c, a, other, 1, 3);
     to_drawing(&mut c, r2);
     let w2 = draw(&mut c, WHO, r2, 603).unwrap().winners;
     let s1: Vec<i64> = w1.iter().map(|w| w.participant_id).collect();
@@ -275,7 +277,8 @@ fn allow_repeat_policy_lets_prior_winners_in_again() {
     draw(&mut c, WHO, r1, 600).unwrap();
     finish(&mut c, WHO, r1, 601).unwrap();
     confirm(&mut c, WHO, r1, 602).unwrap();
-    let r2 = mk(&mut c, a, ap, 2, 3);
+    let other = bind_second_prize(&mut c, a);
+    let r2 = mk(&mut c, a, other, 2, 3);
     to_drawing(&mut c, r2);
     assert_eq!(draw(&mut c, WHO, r2, 603).unwrap().winners.len(), 3);
 }
@@ -813,6 +816,7 @@ fn fixed_person_excluded_by_repeat_policy_blocks_freeze() {
         ErrorCode::StateConflict
     );
     // 允许重复时可以冻结并如约抽中
+    delete(&mut c, WHO, r, 700).unwrap();
     let r = mk(&mut c, a, ap, 2, 1);
     to_drawing(&mut c, r);
     let out = draw(&mut c, WHO, r, 800).unwrap();
@@ -834,4 +838,40 @@ fn fixed_person_wins_only_once_per_prize() {
     assert!(!second.winners[0].is_fixed, "同一奖项不应重复指定同一人");
     finish(&mut c, WHO, r, 602).unwrap();
     assert!(verify(&mut c, WHO, r, 603).unwrap().ok);
+}
+
+#[test]
+fn a_prize_gets_only_one_round_until_it_is_voided_or_deleted() {
+    let mut c = db();
+    let (a, _, ap, _) = setup(&mut c, 3, 5);
+    let r1 = mk(&mut c, a, ap, 1, 1);
+    let again = UpsertReq {
+        id: None,
+        activity_id: a,
+        ap_id: ap,
+        name: "又一轮".into(),
+        repeat_policy: 1,
+        batch_size: 1,
+    };
+    assert_eq!(
+        upsert(&mut c, WHO, &again, 1).unwrap_err().code,
+        ErrorCode::StateConflict
+    );
+    // 编辑自己不受限制
+    upsert(
+        &mut c,
+        WHO,
+        &UpsertReq {
+            id: Some(r1),
+            ..again.clone()
+        },
+        2,
+    )
+    .unwrap();
+    // 作废后该奖项可重新建轮次
+    to_drawing(&mut c, r1);
+    draw(&mut c, WHO, r1, 3).unwrap();
+    finish(&mut c, WHO, r1, 3).unwrap();
+    void(&mut c, WHO, r1, "重来", 3).unwrap();
+    upsert(&mut c, WHO, &again, 4).unwrap();
 }

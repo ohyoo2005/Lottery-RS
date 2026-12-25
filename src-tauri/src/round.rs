@@ -231,10 +231,14 @@ pub async fn window_open(
         ));
     };
     if label == "display" {
-        let primary = w.primary_monitor().ok().flatten();
+        // 放到“管理窗口不在的那块屏”，操作员把管理窗口拖到哪块屏都不会被盖住
+        let used = app
+            .get_webview_window("main")
+            .and_then(|m| m.current_monitor().ok().flatten())
+            .or_else(|| w.primary_monitor().ok().flatten());
         let second = w.available_monitors().ok().and_then(|all| {
             all.into_iter()
-                .find(|m| primary.as_ref().map(|p| p.position()) != Some(m.position()))
+                .find(|m| used.as_ref().map(|p| p.position()) != Some(m.position()))
         });
         if let Some(m) = second {
             let _ = w.set_position(*m.position());

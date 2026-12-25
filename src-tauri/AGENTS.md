@@ -22,3 +22,7 @@
 - 大屏/预览窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。创建窗口用异步命令（Windows 同步创建可能死锁）。
 - `round_confirm` 提交后才触发自动备份，失败只发 `system://degraded`，不得回滚已确认轮次。
 - panic hook 只记文件名与行列号。
+
+## 0.3.0
+- `display_monitors` 返回屏幕数（镜像算一块）；`window_open("display")` 放到管理窗口不在的那块屏幕。
+- `game_*`、`honor_roll` 在 `src/game.rs`，只转发；盘面变化广播 `draw://state`，榜单由管理窗口经 `display://board` 推送。

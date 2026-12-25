@@ -21,8 +21,8 @@
 - 启动流程（`App.tsx`）：启动信息 → 首次运行凭据 → 恢复码 → 登录 → 强制改密 → 主页壳（`Home.tsx`：按有效权限过滤菜单、隐私声明闸门、降级横幅、数据库自愈确认）。
 - `api/`：`client`/`envelope`（包络）、`session`（令牌与权限仅内存）、`theme`（主题单写者）、`idle`（空闲锁屏）、`shell`（窗口），其余按命令组 `prep/round/ops/admin/m5`。
 - `pages/`：Dashboard、Wizard（抽奖配置）、Participants、QuickRegister、Prizes、Activities、Lottery（抽奖控制台）、History、Records（中奖核验）、Audit、Ops、Migrate、Settings、StyleTab、Dicts、Sensitive、Users、Help、Display（大屏窗口）。
-- `components/`：LiveStage、StageControls、CloseConfirm、ErrorBoundary、DataResetModal、MediaSettings、SearchBox。
-- `display/`：`Stage.tsx` 是大屏与预览唯一舞台（U3，有源码级测试），按 1280×720 缩放；`Wheel.tsx` 转盘、`useControls.ts` 控制操作按钮自动隐藏。
+- `components/`：LiveStage、GamePanel（抽奖品操作）、StageControls、CloseConfirm、ErrorBoundary、DataResetModal、MediaSettings、SearchBox。
+- `display/`：`Stage.tsx` 是大屏与预览唯一舞台（U3，有源码级测试），按 1280×720 缩放；`GameStage.tsx` 抽奖品盘面，`Wheel.tsx` 阻尼转盘，`Spinners.tsx` 姓名滚动/九宫格/老虎机，`HonorBoard.tsx` 全场榜单，`motion.ts` 纯计算（阻尼曲线、扇区与格子分配、停点，有单测）；`useControls.ts` 控制操作按钮自动隐藏。
 - `utils/`：drawGuide、validators、pagination、errors/globalErrors、files、image、useAsync、auditLabels。
 
 ## 约定
