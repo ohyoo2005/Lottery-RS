@@ -45,6 +45,7 @@ const DEFS: &[Def] = &[
     def!("display.show_department", Rule::Bool, json!(true)),
     def!("display.show_photo", Rule::Bool, json!(true)),
     def!("display.show_prize_remaining", Rule::Bool, json!(true)),
+    def!("display.show_round_info", Rule::Bool, json!(true)),
     def!("display.music_enabled", Rule::Bool, json!(false)),
     def!("display.music_volume", Rule::IntRange(0, 100), json!(60)),
     def!("display.sfx_enabled", Rule::Bool, json!(true)),

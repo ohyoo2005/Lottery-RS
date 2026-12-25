@@ -20,6 +20,8 @@ import GiftOutlined from '@ant-design/icons/es/icons/GiftOutlined';
 import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import ImportOutlined from '@ant-design/icons/es/icons/ImportOutlined';
 import LogoutOutlined from '@ant-design/icons/es/icons/LogoutOutlined';
+import MenuFoldOutlined from '@ant-design/icons/es/icons/MenuFoldOutlined';
+import MenuUnfoldOutlined from '@ant-design/icons/es/icons/MenuUnfoldOutlined';
 import MinusOutlined from '@ant-design/icons/es/icons/MinusOutlined';
 import QuestionCircleOutlined from '@ant-design/icons/es/icons/QuestionCircleOutlined';
 import SettingOutlined from '@ant-design/icons/es/icons/SettingOutlined';
@@ -87,6 +89,7 @@ const PAGES: Page[] = [
 export default function Home({ me, keyringDegraded, onLogout }: Props) {
   const pages = PAGES.filter((p) => !p.perm || can(p.perm));
   const [key, setKey] = useState('home');
+  const [collapsed, setCollapsed] = useState(false);
   const [idleMinutes, setIdleMinutes] = useState(30);
   const [locked, setLocked] = useState(false);
   const [needPrivacy, setNeedPrivacy] = useState(false);
@@ -129,13 +132,16 @@ export default function Home({ me, keyringDegraded, onLogout }: Props) {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Layout.Sider theme="light" width={188} style={{ borderRight: '1px solid #f0f0f0' }}>
+      <Layout.Sider theme="light" width={188} collapsedWidth={0} collapsed={collapsed} trigger={null} style={{ borderRight: collapsed ? undefined : '1px solid #f0f0f0', overflow: 'hidden' }}>
         <Typography.Title level={5} style={{ padding: '16px 16px 8px', margin: 0 }}>年会抽奖系统</Typography.Title>
         <Menu mode="inline" selectedKeys={[key]} onClick={(e) => setKey(e.key)} items={menu.map((p) => ({ key: p.key, label: p.label, icon: p.icon }))} />
       </Layout.Sider>
       <Layout>
         <Layout.Header style={{ background: 'transparent', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f0f0f0' }}>
-          <Typography.Text strong>{cur?.label}</Typography.Text>
+          <Space>
+            <Button size="small" aria-label={collapsed ? '展开菜单' : '收起菜单'} icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)}>{collapsed ? '展开菜单' : '收起菜单'}</Button>
+            <Typography.Text strong>{cur?.label}</Typography.Text>
+          </Space>
           <Space>
             <Typography.Text type="secondary">{me.user.displayName}（{me.user.roleCode}）</Typography.Text>
             <Button size="small" icon={<MinusOutlined />} onClick={() => void windowMinimize().catch(showError)}>最小化</Button>

@@ -75,7 +75,7 @@ bash scripts/check-bundle-size.sh
 
 设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。设计正文与文末附录冲突时以附录为准。
 
-## 9. 当前状态（v0.2.1）
+## 9. 当前状态（v0.2.2）
 
 功能已齐、三平台可打包，处于真机实测阶段。待办：真机用例、真实 v1.4.1 备份预检、代码签名（见 `docs/用户测试报告.md`、`docs/design/pending-validation.md`）。
 
@@ -91,6 +91,8 @@ bash scripts/check-bundle-size.sh
 - 降级：库损坏无备份→新空库并让用户确认；备份可镜像到 `data.backup_mirror_dir`；磁盘守卫覆盖抽取/导入/迁移。
 
 **功能开发**
+- 内定必须在活动名单池内；冻结与开始时校验可达性，不得静默跳过；提示里不带人员信息。
+- 会投到观众眼前的界面（舞台、现场模式、大屏窗口）不放后台文字和常驻按钮。
 - 开奖引导规则在 `ui/src/utils/drawGuide.ts`；改轮次/活动状态机必须同步。
 - 新增输入框：前端过滤（`utils/validators.ts`）+ 后端复核。新增列表必须分页。
 - 新增审计动作须在 `utils/auditLabels.ts` 给中文（有测试拦截）。新增页面/菜单/按钮须补 `ui/e2e/`。

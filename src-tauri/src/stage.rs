@@ -13,6 +13,21 @@ pub fn stage_assets_get(state: State<'_, AppState>) -> ApiResponse<StageAssets> 
 }
 
 #[tauri::command]
+pub fn stage_view_set(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    token: String,
+    show_round_info: bool,
+    show_remaining: bool,
+) -> ApiResponse<()> {
+    let res = m::stage_view_set(&state, &token, show_round_info, show_remaining, now_ms());
+    if res.is_ok() {
+        let _ = app.emit("display://assets", ());
+    }
+    res
+}
+
+#[tauri::command]
 pub fn media_set(
     app: AppHandle,
     state: State<'_, AppState>,

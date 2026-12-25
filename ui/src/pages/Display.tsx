@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
 import Stage from '../display/Stage';
+import { useControls } from '../display/useControls';
 import StageControls from '../components/StageControls';
 import { stageAssetsGet, toggleFullscreen, windowFullscreen, type StageAssets } from '../api/shell';
 import type { DisplayState, Winner } from '../api/round';
@@ -14,6 +15,7 @@ export default function Display() {
   const [reveal, setReveal] = useState<Winner[] | null>(null);
   const [assets, setAssets] = useState<StageAssets | null>(null);
   const [muted, setMuted] = useState(false);
+  const controls = useControls();
   const isPreview = window.location.hash.startsWith('#/preview');
 
   const loadAssets = useCallback(() => { stageAssetsGet().then(setAssets).catch(() => undefined); }, []);
@@ -39,10 +41,10 @@ export default function Display() {
 
   if (!state) return <div style={{ color: '#fff', background: '#222', height: '100vh', padding: 40, boxSizing: 'border-box' }}>等待管理端推送数据…</div>;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000' }}>
+    <div style={{ position: 'fixed', inset: 0, background: '#000', cursor: controls ? 'auto' : 'none' }}>
       <Stage fill state={state} reveal={reveal} assets={assets} sound={!isPreview} muted={muted}
         spinMs={Math.max(1, assets?.spinSecs ?? 4) * 1000} onDone={() => setReveal(null)} />
-      <StageControls muted={muted} onMute={() => setMuted((m) => !m)} />
+      <StageControls visible={controls} muted={muted} onMute={() => setMuted((m) => !m)} />
     </div>
   );
 }

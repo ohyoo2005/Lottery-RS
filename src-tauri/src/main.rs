@@ -316,6 +316,7 @@ fn main() {
             window::app_exit,
             window::display_present,
             stage::stage_assets_get,
+            stage::stage_view_set,
             stage::media_set,
             stage::media_remove,
             stage::client_log,

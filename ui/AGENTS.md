@@ -9,7 +9,7 @@
 - **T1/T2**：禁 `Math.random()`、禁 `localStorage/sessionStorage.setItem` 存业务数据（ESLint 已拦截；UI 偏好键需白名单并行内标注 `redline-ok`）。
 - **T4**：invoke 入参必须是纯 JSON；禁止传响应式代理对象。
 - antd 只允许**具名导入**（`import { Button } from 'antd'`）；禁止 `import antd from 'antd'`；图标从 `@ant-design/icons/es/icons/...` 点位导入；新增组件须过体积评审（预算 antd ≤350KB gzip，总 JS ≤900KB gzip）。
-- 大屏动画用 React+CSS 自实现，未引入 lucky-canvas（PV-31）；如要引入须先做体积评审。
+- 大屏动画用 React+CSS/SVG 自实现（转盘见 `display/Wheel.tsx`，样式参考 lucky-canvas），未引入该库（PV-31）；如要引入须先做体积评审。
 - **U3**：`/display` 与 `/display?mock=1` 渲染同一 `display/Stage`；样式解析在 Rust 侧，前端不自行解析。
 - 全站简体中文；错误提示含“下一步”；全局同一时刻只一个模态结果层（U2）。
 - JS 基线 ES2020；CSS 禁 `:has()`、container queries（§16.4）。
@@ -22,10 +22,11 @@
 - `api/`：`client`/`envelope`（包络）、`session`（令牌与权限仅内存）、`theme`（主题单写者）、`idle`（空闲锁屏）、`shell`（窗口），其余按命令组 `prep/round/ops/admin/m5`。
 - `pages/`：Dashboard、Wizard（抽奖配置）、Participants、QuickRegister、Prizes、Activities、Lottery（抽奖控制台）、History、Records（中奖核验）、Audit、Ops、Migrate、Settings、StyleTab、Dicts、Sensitive、Users、Help、Display（大屏窗口）。
 - `components/`：LiveStage、StageControls、CloseConfirm、ErrorBoundary、DataResetModal、MediaSettings、SearchBox。
-- `display/`：`Stage.tsx` 是大屏与预览唯一舞台（U3，有源码级测试），按 1280×720 缩放。
+- `display/`：`Stage.tsx` 是大屏与预览唯一舞台（U3，有源码级测试），按 1280×720 缩放；`Wheel.tsx` 转盘、`useControls.ts` 控制操作按钮自动隐藏。
 - `utils/`：drawGuide、validators、pagination、errors/globalErrors、files、image、useAsync、auditLabels。
 
 ## 约定
+- 抽奖向导前五步必填（`Wizard.tsx` 的 `requiredDone`）；新增必填项须给出中文提示。
 - 前端不自行实现权限继承与错误文案；直接展示后端 `msg`。设置取值范围以后端为准。
 - 过滤输入走 `validators.ts`（会提示用户）；读取失败要提示，不静默。
 - 危险操作（恢复/重置）要求键入确认词，重置另需管理员密码；恢复后重新登录。

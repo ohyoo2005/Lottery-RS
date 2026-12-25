@@ -730,3 +730,108 @@ fn confirm_auto_verifies_and_refuses_tampered_results() {
     c.execute(swap, [winner, r]).unwrap();
     confirm(&mut c, WHO, r, 603).unwrap();
 }
+
+fn bind_second_prize(c: &mut Connection, a: i64) -> i64 {
+    let pz = crate::prize::upsert(
+        c,
+        WHO,
+        &crate::prize::PrizeReq {
+            id: None,
+            name: "二等奖".into(),
+            level: 2,
+            remark: "".into(),
+            is_enabled: true,
+        },
+        100,
+    )
+    .unwrap();
+    activity::prize_bind(
+        c,
+        WHO,
+        &activity::BindReq {
+            activity_id: a,
+            prize_id: pz,
+            total_qty: 3,
+            unlock_hint: "".into(),
+        },
+        100,
+    )
+    .unwrap()
+}
+
+fn fix_person(
+    c: &mut Connection,
+    a: i64,
+    pz: i64,
+    p: i64,
+) -> Result<Vec<i64>, lottery_core::CoreError> {
+    rule::set(
+        c,
+        WHO,
+        &rule::SetReq {
+            activity_id: Some(a),
+            prize_id: pz,
+            participant_ids: vec![p],
+            rule_type: 1,
+            reason: "年度贡献".into(),
+        },
+        450,
+    )
+}
+
+#[test]
+fn fixed_person_outside_pool_is_rejected_instead_of_silently_skipped() {
+    let mut c = db();
+    let (a, pz, ap, people) = setup(&mut c, 3, 10);
+    let outsider = person(&mut c, "X001", "场外人员");
+    let e = fix_person(&mut c, a, pz, outsider).unwrap_err();
+    assert_eq!(e.code, ErrorCode::StateConflict);
+    assert!(e.msg.contains("名单池"));
+    // 设置后又被移出名单池：冻结时必须拦下
+    fix_person(&mut c, a, pz, people[2]).unwrap();
+    activity::pool_remove(&mut c, WHO, a, &[people[2]], 460).unwrap();
+    let r = mk(&mut c, a, ap, 1, 3);
+    let e = freeze(&mut c, WHO, r, 500).unwrap_err();
+    assert_eq!(e.code, ErrorCode::StateConflict);
+    assert!(!e.msg.contains("E002"), "提示不得泄露内定对象");
+}
+
+#[test]
+fn fixed_person_excluded_by_repeat_policy_blocks_freeze() {
+    let mut c = db();
+    let (a, pz, ap, people) = setup(&mut c, 3, 3);
+    let other = bind_second_prize(&mut c, a);
+    let r1 = mk(&mut c, a, other, 1, 3);
+    to_drawing(&mut c, r1);
+    draw(&mut c, WHO, r1, 600).unwrap(); // 全员都已中过别的奖
+    finish(&mut c, WHO, r1, 601).unwrap();
+    confirm(&mut c, WHO, r1, 602).unwrap();
+    fix_person(&mut c, a, pz, people[0]).unwrap();
+    let r = mk(&mut c, a, ap, 1, 1);
+    assert_eq!(
+        freeze(&mut c, WHO, r, 700).unwrap_err().code,
+        ErrorCode::StateConflict
+    );
+    // 允许重复时可以冻结并如约抽中
+    let r = mk(&mut c, a, ap, 2, 1);
+    to_drawing(&mut c, r);
+    let out = draw(&mut c, WHO, r, 800).unwrap();
+    assert_eq!(out.winners[0].participant_id, people[0]);
+}
+
+#[test]
+fn fixed_person_wins_only_once_per_prize() {
+    let mut c = db();
+    let (a, pz, ap, people) = setup(&mut c, 3, 30);
+    fix_person(&mut c, a, pz, people[7]).unwrap();
+    let r = mk(&mut c, a, ap, 2, 1);
+    to_drawing(&mut c, r);
+    assert_eq!(
+        draw(&mut c, WHO, r, 600).unwrap().winners[0].participant_id,
+        people[7]
+    );
+    let second = draw(&mut c, WHO, r, 601).unwrap();
+    assert!(!second.winners[0].is_fixed, "同一奖项不应重复指定同一人");
+    finish(&mut c, WHO, r, 602).unwrap();
+    assert!(verify(&mut c, WHO, r, 603).unwrap().ok);
+}

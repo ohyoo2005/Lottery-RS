@@ -27,7 +27,7 @@ export const FIXTURES: Overrides = {
   privacy_status: 1,
   sys_alerts: [],
   setting_get: {},
-  stage_assets_get: { assets: [], sfxEnabled: true, sfxTheme: 'classic', musicEnabled: false, volume: 0, spinSecs: 1, showDepartment: true, showRemaining: true },
+  stage_assets_get: { assets: [], sfxEnabled: true, sfxTheme: 'classic', musicEnabled: false, volume: 0, spinSecs: 1, showDepartment: true, showRemaining: true, showRoundInfo: true },
   sys_health: [{ key: 'db', label: '数据库完整性', level: 'ok', detail: '通过' }],
   record_stats: { total: 0, claimed: 0, pending: 0, forfeited: 0, voided: 0, claimRate: 0 },
   participant_page: pageOf([{ id: 1, staffNo: 'E001', name: '员工1', department: '研发部', ptype: 0, phoneMask: '138****5678', weight: 1, tags: [], status: 0, hasPhoto: false }]),

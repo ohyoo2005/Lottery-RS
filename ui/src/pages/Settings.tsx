@@ -25,6 +25,7 @@ const GROUPS: { scope: string; title: string; fields: Field[] }[] = [
   { scope: 'display', title: '大屏显示', fields: [
     { key: 'display.title', label: '大屏标题', kind: 'text', max: 60 },
     { key: 'display.show_department', label: '显示部门', kind: 'bool' },
+    { key: 'display.show_round_info', label: '显示轮次信息行', kind: 'bool' },
     { key: 'display.show_prize_remaining', label: '显示奖项剩余名额', kind: 'bool' },
     { key: 'display.music_enabled', label: '开启背景音乐', kind: 'bool' },
     { key: 'display.sfx_enabled', label: '开启抽奖音效', kind: 'bool' },

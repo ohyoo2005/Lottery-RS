@@ -602,6 +602,7 @@ pub fn freeze(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<Fre
             ),
         ));
     }
+    ensure_fixed_reachable(&tx, &r, id, &members.iter().map(|m| m.0).collect())?;
     let core_members: Vec<Member> = members
         .iter()
         .map(|m| Member {
@@ -722,6 +723,8 @@ pub fn start(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> R<()> 
     if has_hash.is_none() {
         return Err(CoreError::new(ErrorCode::RoundNotFrozen));
     }
+    let snap = load_snapshot(&tx, id)?.ok_or_else(|| CoreError::new(ErrorCode::RoundNotFrozen))?;
+    ensure_fixed_reachable(&tx, &r, id, &snap.members.iter().map(|m| m.0).collect())?;
     set_status(&tx, id, r.status, to)?;
     tx.execute(
         "UPDATE draw_round SET started_at=?1 WHERE id=?2",
@@ -1002,15 +1005,47 @@ fn unique_claim_code(tx: &Transaction<'_>) -> R<String> {
     Err(CoreError::new(ErrorCode::StateConflict))
 }
 
+/// 内定人员当前抽不到时拒绝冻结/开奖，而不是抽取时静默跳过。提示里不带人员信息（操作员可能无内定权限）。
+fn ensure_fixed_reachable(
+    tx: &Transaction<'_>,
+    r: &Row,
+    round_id: i64,
+    pool: &std::collections::HashSet<i64>,
+) -> R<()> {
+    let fixed = fixed_ids(tx, r)?;
+    if fixed.is_empty() {
+        return Ok(());
+    }
+    let blocked = blocked_ids(tx, r, round_id)?;
+    let n = fixed
+        .iter()
+        .filter(|id| !pool.contains(id) || blocked.contains(id))
+        .count();
+    if n > 0 {
+        return Err(CoreError::with_msg(
+            ErrorCode::StateConflict,
+            format!("本奖项有 {n} 位内定人员当前抽不到（不在名单池、已禁抽，或按本轮的重复中奖策略已被排除）。请用有内定权限的账号到活动的“策略”页核对，或修改本轮的重复中奖策略后再试。"),
+        ));
+    }
+    Ok(())
+}
+
+/// 尚未兑现的内定人员：在本奖项已有有效中奖记录的不再重复指定。
 fn fixed_ids(tx: &Transaction<'_>, r: &Row) -> R<Vec<i64>> {
     let mut st = tx
         .prepare(
             "SELECT participant_id FROM staff_prize_rule
-             WHERE activity_id=?1 AND prize_id=?2 AND rule_type=?3 ORDER BY participant_id",
+             WHERE activity_id=?1 AND prize_id=?2 AND rule_type=?3
+               AND participant_id NOT IN
+                   (SELECT participant_id FROM win_record WHERE ap_id=?4 AND claim_status<>3)
+             ORDER BY participant_id",
         )
         .map_err(dberr)?;
     let v = st
-        .query_map(params![r.activity_id, r.prize_id, RULE_FIXED], |x| x.get(0))
+        .query_map(
+            params![r.activity_id, r.prize_id, RULE_FIXED, r.ap_id],
+            |x| x.get(0),
+        )
         .map_err(dberr)?
         .collect::<Result<Vec<i64>, _>>()
         .map_err(dberr)?;

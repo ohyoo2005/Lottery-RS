@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { DisplayState, Winner } from '../api/round';
 import { resolveStyle } from './style';
 import { stageLayout, winnerSize } from './layout';
+import Wheel from './Wheel';
 import { StageSound, type SoundConfig } from './sound';
 import { assetUrl, type StageAssets } from '../api/shell';
 
@@ -136,6 +137,7 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
   // 无表演时，显示最近一批结果（刷新/新开窗口后可恢复）
   const idleWinners = shown.length > 0 ? shown : state.winners.slice(-(state.round?.batchSize ?? 1));
   const round = state.round;
+  const wheel = state.drawMode === 1 && (phase === 'spin' || idleWinners.length === 0);
 
   return (
     <div
@@ -157,8 +159,8 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
         }}
       >
         <div style={{ textAlign: 'center', fontSize: 48, fontWeight: 700 }}>{st.title || state.activityName}</div>
-        {round && (
-          <div style={{ textAlign: 'center', fontSize: 28 }}>
+        {round && (assets?.showRoundInfo ?? true) && (
+          <div data-testid="round-info" style={{ textAlign: 'center', fontSize: 28 }}>
             {round.prizeName} · {round.name}（{round.statusLabel}）
             {(assets?.showRemaining ?? true) && ` · 已抽 ${round.drawnCount} / 剩余名额 ${round.remainingQty}`}
           </div>
@@ -169,7 +171,9 @@ export default function Stage({ state, reveal, spinMs, onDone, simple: simplePro
           </div>
         )}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-          {phase === 'spin' ? (
+          {wheel ? (
+            <Wheel prizeName={round?.prizeName ?? ''} spinning={phase === 'spin'} spinMs={spinMs} simple={simple} />
+          ) : phase === 'spin' ? (
             <Spinner mode={state.drawMode} tick={tick} accent={st.accent} count={reveal?.length ?? 1} />
           ) : idleWinners.length > 0 ? (
             <FitBox>
@@ -190,25 +194,6 @@ function glyph(i: number): string {
 
 function Spinner({ mode, tick, accent, count }: { mode: number; tick: number; accent: string; count: number }) {
   const big = { fontSize: 64, fontWeight: 800, color: accent } as const;
-  if (mode === 1) {
-    // 转盘：扇区高亮逐格移动
-    return (
-      <div style={{ position: 'relative', width: 240, height: 240, borderRadius: '50%', border: `6px solid ${accent}`, overflow: 'hidden' }}>
-        {Array.from({ length: 8 }, (_, i) => (
-          <div
-            key={i}
-            style={{
-              position: 'absolute', inset: 0,
-              transform: `rotate(${i * 45}deg)`,
-              clipPath: 'polygon(50% 50%, 50% 0, 85% 15%)',
-              background: tick % 8 === i ? accent : 'rgba(255,255,255,0.15)',
-            }}
-          />
-        ))}
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', ...big }}>{glyph(tick)}</div>
-      </div>
-    );
-  }
   if (mode === 2) {
     return (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 90px)', gap: 8 }}>

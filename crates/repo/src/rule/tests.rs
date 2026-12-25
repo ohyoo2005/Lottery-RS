@@ -18,6 +18,7 @@ fn fixed_requires_reason_and_activity_and_is_audited_with_reason() {
     let mut c = db();
     let (a, pz, _) = activity_with_prize(&mut c, 2);
     let p = person(&mut c, "E1", "张三");
+    crate::activity::pool_add(&mut c, WHO, a, None, 1).unwrap();
     assert_eq!(
         set(&mut c, WHO, &setreq(Some(a), pz, vec![p], 1, "  "), 1)
             .unwrap_err()
@@ -55,6 +56,7 @@ fn fixed_count_cannot_exceed_quota_and_banned_people_cannot_be_fixed() {
     let mut c = db();
     let (a, pz, _) = activity_with_prize(&mut c, 1);
     let (p1, p2) = (person(&mut c, "E1", "甲"), person(&mut c, "E2", "乙"));
+    crate::activity::pool_add(&mut c, WHO, a, None, 1).unwrap();
     set(&mut c, WHO, &setreq(Some(a), pz, vec![p1], 1, "r"), 1).unwrap();
     let e = set(&mut c, WHO, &setreq(Some(a), pz, vec![p2], 1, "r"), 2).unwrap_err();
     assert_eq!(e.code, ErrorCode::StateConflict);
@@ -166,6 +168,7 @@ fn remove_checks_type_and_requires_reason_for_fixed_and_audits() {
     let mut c = db();
     let (a, pz, _) = activity_with_prize(&mut c, 2);
     let p = person(&mut c, "E1", "张三");
+    crate::activity::pool_add(&mut c, WHO, a, None, 1).unwrap();
     let fixed = set(&mut c, WHO, &setreq(Some(a), pz, vec![p], 1, "r"), 1).unwrap();
     assert_eq!(
         remove(&mut c, WHO, 2, &fixed, "", 2).unwrap_err().code,

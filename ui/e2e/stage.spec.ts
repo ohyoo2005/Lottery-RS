@@ -51,7 +51,7 @@ test('开始开奖后进入现场模式全屏，Esc 退出', async ({ page }) =>
 test('自定义背景图生效，声音可关闭', async ({ page }) => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
   await mockTauri(page, {
-    stage_assets_get: { assets: [{ kind: 'stage_background', mime: 'image/png', dataBase64: png }], sfxEnabled: true, sfxTheme: 'drum', musicEnabled: false, volume: 50, spinSecs: 1, showDepartment: false, showRemaining: true },
+    stage_assets_get: { assets: [{ kind: 'stage_background', mime: 'image/png', dataBase64: png }], sfxEnabled: true, sfxTheme: 'drum', musicEnabled: false, volume: 50, spinSecs: 1, showDepartment: false, showRemaining: true, showRoundInfo: true },
   });
   await page.goto('/#/display');
     await page.getByText('等待管理端推送数据…').waitFor();
@@ -120,4 +120,74 @@ test('中奖核验与抽奖回看可以导出公平性报告', async ({ page }) 
   await expect.poll(async () => (await callsOf(page, 'fairness_report')).length).toBe(1);
   await openMenu(page, '中奖核验');
   await expect(page.getByRole('button', { name: '导出公平性报告' })).toBeVisible();
+});
+
+test('大转盘：待开奖时显示，开奖时转动，之后公布名单；轮次信息可隐藏', async ({ page }) => {
+  await mockTauri(page);
+  await page.goto('/#/display');
+  await page.getByText('等待管理端推送数据…').waitFor();
+  await emit(page, 'display://cfg', displayState({ drawMode: 1 }));
+  await expect(page.getByTestId('wheel')).toBeVisible();
+  await page.screenshot({ path: 'test-results/shots/wheel-idle.png' });
+  await setData(page, 'stage_assets_get', { assets: [], sfxEnabled: false, sfxTheme: 'classic', musicEnabled: false, volume: 0, spinSecs: 3, showDepartment: true, showRemaining: true, showRoundInfo: false });
+  await emit(page, 'display://assets');
+  await expect(page.getByTestId('round-info')).toHaveCount(0);
+  await emit(page, 'draw://winners', { winners: winners(1) });
+  await expect(page.getByTestId('wheel')).toHaveAttribute('data-spinning', 'true');
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: 'test-results/shots/wheel-spin.png' });
+  await expect(page.getByText('员工1', { exact: true })).toBeVisible();
+});
+
+test('控制台：隐藏预览与名额开关、收起菜单；画面已显示名额时抽满不弹提示', async ({ page }) => {
+  await mockTauri(page, {
+    round_list: [{ ...displayState().round, status: 2, statusLabel: '开奖中' }],
+    display_state_get: displayState({ drawMode: 1 }),
+    round_draw: { winners: winners(3), quotaFull: true },
+  });
+  await login(page);
+  await openMenu(page, '抽奖控制台');
+  await expect(page.getByTestId('stage')).toBeInViewport();
+  await page.screenshot({ path: 'test-results/shots/console.png' });
+  await page.getByTestId('draw-guide').getByRole('button', { name: /抽取一批/ }).click();
+  await expect.poll(async () => (await callsOf(page, 'round_draw')).length).toBe(1);
+  await expect(page.getByText('名额已抽满，可以“收束本轮”。')).toHaveCount(0);
+  await page.getByRole('switch', { name: '大屏显示已抽与剩余名额' }).click();
+  expect((await callsOf(page, 'stage_view_set')).at(-1)).toMatchObject({ showRoundInfo: true, showRemaining: false });
+  await page.getByRole('button', { name: '隐藏预览' }).click();
+  await expect(page.getByTestId('stage')).toHaveCount(0);
+  // 预览收起后仍能继续抽取下一批
+  await expect(page.getByTestId('draw-guide').getByRole('button', { name: /抽取一批/ })).toBeEnabled();
+  await page.getByTestId('draw-guide').getByRole('button', { name: /抽取一批/ }).click();
+  await expect.poll(async () => (await callsOf(page, 'round_draw')).length).toBe(2);
+  await page.getByRole('button', { name: '收起菜单' }).click();
+  await expect(page.getByRole('menuitem', { name: /审计日志/ })).toBeHidden();
+  await page.screenshot({ path: 'test-results/shots/collapsed.png' });
+});
+
+test('现场模式：操作条自动隐藏，空格抽取', async ({ page }) => {
+  await mockTauri(page, {
+    round_list: [{ ...displayState().round, status: 2, statusLabel: '开奖中' }],
+    display_state_get: displayState({ drawMode: 1 }),
+    round_draw: { winners: winners(1), quotaFull: false },
+  });
+  await login(page);
+  await openMenu(page, '抽奖控制台');
+  await page.getByRole('button', { name: '本屏全屏放映' }).click();
+  const bar = page.getByTestId('live-controls');
+  await expect(bar).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: 'test-results/shots/live-controls.png' });
+  await expect(bar).toHaveCSS('opacity', '0', { timeout: 6000 });
+  await page.screenshot({ path: 'test-results/shots/live-wheel.png' });
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await callsOf(page, 'round_draw')).length).toBe(1);
+});
+
+test('向导：必填步骤没完成时不能往后跳', async ({ page }) => {
+  await mockTauri(page, { participant_page: { total: 0, page: 1, size: 20, items: [] } });
+  await login(page);
+  await openMenu(page, '抽奖配置');
+  await page.getByRole('button', { name: '下一步' }).click();
+  await expect(page.getByText('请先新增或导入至少一名人员。')).toBeVisible();
+  await expect(page.getByText('第 1 步：导入名单')).toBeVisible();
 });
