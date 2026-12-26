@@ -5,13 +5,12 @@ import { activityPage, type Activity } from '../api/prep';
 import * as ops from '../api/ops';
 import { CLAIM_LABEL, type RecordFilter, type Stats, type WinRecord } from '../api/ops';
 import { can } from '../api/session';
-import { dateStamp, downloadBase64 } from '../utils/files';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import SearchBox from '../components/SearchBox';
 import { serverPager } from '../utils/pagination';
 import { cleanClaimCode, cleanText } from '../utils/validators';
 import { askReason } from '../utils/askReason';
-import { exportFairnessReport } from '../utils/report';
+import { exportLedger } from '../utils/report';
 
 const COLOR = ['gold', 'green', 'default', 'red'];
 
@@ -24,6 +23,7 @@ export default function Records({ activityId }: { activityId?: number } = {}) {
   const [hit, setHit] = useState<WinRecord[] | null>(null);
   const [operator, setOperator] = useState('');
   const scanRef = useRef<HTMLInputElement>(null);
+  const [sel, setSel] = useState<number[]>([]);
   const list = usePagedList((f: RecordFilter, p, s) => ops.recordPage(f, p, s), filter);
 
   const refresh = async () => {
@@ -56,6 +56,7 @@ export default function Records({ activityId }: { activityId?: number } = {}) {
       if (r.failed.length > 0) message.error(r.failed.map((f) => `${f.code} ${f.msg}`).join('；'));
       else message.success('核销成功。');
       setHit(null);
+      setSel([]);
       await refresh();
     } catch (e) {
       showError(e);
@@ -65,15 +66,7 @@ export default function Records({ activityId }: { activityId?: number } = {}) {
   const ask = (title: string, fn: (reason: string) => Promise<unknown>) =>
     askReason({ title, onOk: (reason) => act(() => fn(reason), '已完成。', refresh) });
 
-  const exportLedger = async (unclaimed: boolean) => {
-    if (!filter.activityId) return message.warning('请先选择活动。');
-    await act(async () => {
-      const f = await ops.winExportLedger(filter.activityId as number, unclaimed);
-      downloadBase64(f.dataBase64, f.mime, `${unclaimed ? '未领取清单' : '中奖台账'}-${dateStamp()}.xlsx`);
-    });
-  };
-
-  const exportReport = () => filter.activityId ? void exportFairnessReport(filter.activityId) : void message.warning('请先选择活动。');
+  const ledger = (unclaimed: boolean) => filter.activityId ? void exportLedger(filter.activityId, unclaimed) : void message.warning('请先选择活动。');
 
   const rowActions = (r: WinRecord) => (
     <Space>
@@ -89,9 +82,13 @@ export default function Records({ activityId }: { activityId?: number } = {}) {
         {activityId === undefined && <Select allowClear style={{ width: 240 }} placeholder="全部活动" value={filter.activityId} onChange={(v) => setFilter({ ...filter, activityId: v })} options={acts.map((a) => ({ value: a.id, label: a.name }))} />}
         <Select allowClear style={{ width: 140 }} placeholder="全部状态" value={filter.claimStatus} onChange={(v) => setFilter({ ...filter, claimStatus: v })} options={CLAIM_LABEL.map((l, i) => ({ value: i, label: l }))} />
         <SearchBox style={{ width: 240 }} placeholder="姓名 / 工号 / 确认码" onSearch={(v) => { list.setPage(1); setFilter({ ...filter, keyword: v }); }} />
-        <Button onClick={() => void exportLedger(false)}>导出台账</Button>
-        <Button onClick={() => void exportLedger(true)}>导出未领取清单</Button>
-        <Button onClick={exportReport}>导出公平性报告</Button>
+        <Button onClick={() => ledger(false)}>导出台账</Button>
+        <Button onClick={() => ledger(true)}>导出未领取清单</Button>
+        {sel.length > 0 && (
+          <Popconfirm title={`确认核销这 ${sel.length} 条？`} description="请先当面核对奖品已发到本人。" okText="核销" cancelText="取消" onConfirm={() => void claim(sel)}>
+            <Button type="primary">批量核销（{sel.length}）</Button>
+          </Popconfirm>
+        )}
       </Space>
       {stats && (
         <Space size={32}>
@@ -129,6 +126,7 @@ export default function Records({ activityId }: { activityId?: number } = {}) {
         size="small"
         loading={list.loading}
         dataSource={list.data.items}
+        rowSelection={can('record:claim') ? { selectedRowKeys: sel, onChange: (k) => setSel(k as number[]), getCheckboxProps: (r) => ({ disabled: r.claimStatus !== 0 }) } : undefined}
         pagination={serverPager(list)}
         columns={[
           { title: '轮次', dataIndex: 'roundName' },

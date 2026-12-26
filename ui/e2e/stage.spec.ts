@@ -111,7 +111,7 @@ test('使用说明左右两栏都是白底卡片；数据库自愈后弹窗确�
   await page.screenshot({ path: 'test-results/shots/help.png' });
 });
 
-test('中奖核验与抽奖回看可以导出公平性报告', async ({ page }) => {
+test('公平性报告在抽奖回看里导出，中奖核验不重复放', async ({ page }) => {
   await mockTauri(page, { fairness_report: { dataBase64: 'PGh0bWw+', mime: 'text/html' }, save_file: true });
   await login(page);
   await openMenu(page, '抽奖回看');
@@ -120,7 +120,8 @@ test('中奖核验与抽奖回看可以导出公平性报告', async ({ page }) 
   await page.getByRole('button', { name: '导出公平性报告' }).click();
   await expect.poll(async () => (await callsOf(page, 'fairness_report')).length).toBe(1);
   await openMenu(page, '中奖核验');
-  await expect(page.getByRole('button', { name: '导出公平性报告' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '导出台账' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '导出公平性报告' })).toHaveCount(0);
 });
 
 test('大转盘：待开奖时显示，开奖时转动，之后公布名单；轮次信息可隐藏', async ({ page }) => {

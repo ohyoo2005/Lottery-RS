@@ -25,3 +25,4 @@
 
 - `display_monitors` 返回屏幕数（镜像算一块）；`window_open` 只开大屏窗口，放到管理窗口不在的那块屏幕。
 - `game_*`、`honor_roll` 在 `src/game.rs`，只转发；盘面变化广播 `draw://state`，榜单由管理窗口经 `display://board` 推送。
+- 主窗口配置 `dragDropEnabled: false`：Tauri 默认接管拖放会让 Windows WebView2 里的页面内拖拽（排序）和拖文件导入失效。

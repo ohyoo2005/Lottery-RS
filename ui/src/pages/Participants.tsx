@@ -5,7 +5,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import {
   participantExport, participantPage, participantPhotoGet, participantPhotoSet, participantPurge, participantRestore,
-  participantSoftDelete, participantTemplate, participantUpsert, participantImport, dictList,
+  participantSoftDelete, participantSort, participantTemplate, participantUpsert, participantImport, dictList,
   type DictItem, type ImportReport, type Participant, type ParticipantFilter, type ParticipantInput,
 } from '../api/prep';
 import { piiAnonymize } from '../api/m5';
@@ -13,6 +13,7 @@ import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import { dateStamp, downloadBase64, fileToBase64 } from '../utils/files';
 import { compressImage } from '../utils/image';
+import { useRowDrag } from '../components/useRowDrag';
 import SearchBox from '../components/SearchBox';
 import { serverPager } from '../utils/pagination';
 import { cleanMultiline, cleanPhone, cleanStaffNo, cleanText, phoneRules, required, staffNoRules, tagRules } from '../utils/validators';
@@ -32,6 +33,9 @@ export default function Participants() {
   const list = usePagedList(
     (f: ParticipantFilter, p, s) => participantPage(f, p, s), eff);
   const { data, loading, setPage, reload } = list;
+  const canSort = !bin && can('participant:edit');
+  const drag = useRowDrag(data.items, (r: Participant) => r.id,
+    (ids) => void act(() => participantSort(ids), '顺序已保存。', reload), canSort);
   const [sel, setSel] = useState<number[]>([]);
   const [types, setTypes] = useState<DictItem[]>([]);
   const [editing, setEditing] = useState<Participant | 'new' | null>(null);
@@ -111,7 +115,7 @@ export default function Participants() {
         )}
       </Space>
       {bin && <Alert style={{ marginBottom: 12 }} type="info" showIcon message="回收站：已删除的人员可恢复；曾有中奖、名单快照或策略记录的人员不能彻底删除。" />}
-      <Table<Participant> rowKey="id" size="middle" loading={loading} columns={cols} dataSource={data.items}
+      <Table<Participant> rowKey="id" size="middle" loading={loading} columns={[...drag.column, ...cols]} dataSource={data.items} onRow={drag.onRow} scroll={{ x: 'max-content' }}
         rowSelection={{ selectedRowKeys: sel, onChange: (k) => setSel(k as number[]) }}
         pagination={serverPager(list, '人')} />
       {editing && <EditModal target={editing} types={types} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} />}

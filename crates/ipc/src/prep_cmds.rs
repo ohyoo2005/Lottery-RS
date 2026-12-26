@@ -440,11 +440,10 @@ pub fn activity_prize_update(
     token: &str,
     ap_id: i64,
     total_qty: i64,
-    unlock_hint: String,
     now: i64,
 ) -> ApiResponse<()> {
     write(s, token, Access::Perm("activity:edit"), now, |c, ctx, _| {
-        act::prize_update(c, actor(ctx), ap_id, total_qty, &unlock_hint, now)
+        act::prize_update(c, actor(ctx), ap_id, total_qty, now)
     })
 }
 
@@ -476,6 +475,19 @@ pub fn activity_pool_add(
 ) -> ApiResponse<usize> {
     write(s, token, Access::Perm("activity:edit"), now, |c, ctx, _| {
         act::pool_add(c, actor(ctx), activity_id, participant_ids.as_deref(), now)
+    })
+}
+
+/// 按人员类型加入名单池（FR-06）。
+pub fn activity_pool_add_type(
+    s: &AppState,
+    token: &str,
+    activity_id: i64,
+    ptype: i64,
+    now: i64,
+) -> ApiResponse<usize> {
+    write(s, token, Access::Perm("activity:edit"), now, |c, ctx, _| {
+        act::pool_add_type(c, actor(ctx), activity_id, ptype, now)
     })
 }
 

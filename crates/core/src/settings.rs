@@ -34,16 +34,13 @@ macro_rules! def {
 /// 内置合成音效风格（无自定义音频时使用）。
 const SFX_THEMES: &[&str] = &["classic", "electronic", "drum"];
 const THEMES: &[&str] = &["festive", "business", "dark", "custom"];
-const STYLE_PRESETS: &[&str] = &["classic", "elegant", "lively"];
 
 const DEFS: &[Def] = &[
     // 外观
     def!("appearance.theme", Rule::Enum(THEMES), json!("festive")),
     def!("appearance.primary_color", Rule::Color, json!("#C8161D")),
     // 大屏显示
-    def!("display.title", Rule::Text(60), json!("年会抽奖")),
     def!("display.show_department", Rule::Bool, json!(true)),
-    def!("display.show_photo", Rule::Bool, json!(true)),
     def!("display.show_prize_remaining", Rule::Bool, json!(true)),
     def!("display.show_round_info", Rule::Bool, json!(true)),
     def!("display.music_enabled", Rule::Bool, json!(false)),
@@ -54,8 +51,7 @@ const DEFS: &[Def] = &[
         Rule::Enum(SFX_THEMES),
         json!("classic")
     ),
-    // 抽奖样式预设
-    def!("style.preset", Rule::Enum(STYLE_PRESETS), json!("classic")),
+    // 抽奖动画时长
     def!("draw.spin_min_secs", Rule::IntRange(2, 10), json!(4)),
     def!("draw.spin_max_secs", Rule::IntRange(2, 12), json!(6)),
     // 安全策略（密码策略的强制执行见 pending-validation PV-17）
@@ -69,7 +65,6 @@ const DEFS: &[Def] = &[
         json!(30)
     ),
     // 数据策略
-    def!("data.recycle_keep_days", Rule::IntRange(1, 365), json!(30)),
     def!("data.auto_backup_on_start", Rule::Bool, json!(true)),
     // 备份冗余：每次备份后再复制一份到此目录（建议另一块磁盘/U 盘/网络盘），空=不启用
     def!("data.backup_mirror_dir", Rule::Text(260), json!("")),
@@ -157,9 +152,9 @@ mod tests {
         assert!(validate("display.music_volume", &json!(101)).is_err());
         assert!(validate("display.music_volume", &json!("5")).is_err());
         assert!(validate("appearance.theme", &json!("neon")).is_err());
-        assert!(validate("display.show_photo", &json!(1)).is_err());
+        assert!(validate("display.show_department", &json!(1)).is_err());
         assert!(validate("appearance.primary_color", &json!("red")).is_err());
-        assert!(validate("display.title", &json!("a\u{0}b")).is_err());
+        assert!(validate("data.backup_mirror_dir", &json!("a\u{0}b")).is_err());
     }
 
     #[test]
@@ -169,8 +164,8 @@ mod tests {
             json!("#C8161D")
         );
         assert_eq!(
-            validate("display.title", &json!("  年会 ")).unwrap(),
-            json!("年会")
+            validate("data.backup_mirror_dir", &json!("  D:/bak ")).unwrap(),
+            json!("D:/bak")
         );
     }
 
@@ -178,7 +173,7 @@ mod tests {
     fn scopes() {
         assert!(is_valid_scope("security") && is_valid_scope("display"));
         assert!(!is_valid_scope("secret"));
-        assert_eq!(scope_of("data.recycle_keep_days"), Some("data"));
+        assert_eq!(scope_of("data.backup_mirror_dir"), Some("data"));
     }
 
     #[test]

@@ -160,6 +160,15 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "migrate:run": "数据迁移",
 };
 
+export const RESERVED_PERMISSIONS: readonly string[] = [
+  "display:control",
+  "activity:export",
+  "strategy:edit",
+  "backup:clear",
+  "menu:manage",
+  "ops:operate",
+];
+
 export const NON_INHERITABLE_PERMISSIONS = [
   "record:claim",
   "record:void",

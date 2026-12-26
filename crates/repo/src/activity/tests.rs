@@ -168,7 +168,6 @@ fn bind_update_unbind_sort_rules() {
             activity_id: a,
             prize_id: pz,
             total_qty: 1,
-            unlock_hint: "".into(),
         },
         2,
     )
@@ -195,7 +194,6 @@ fn bind_update_unbind_sort_rules() {
             activity_id: a,
             prize_id: off,
             total_qty: 1,
-            unlock_hint: "".into()
         },
         3
     )
@@ -208,13 +206,12 @@ fn bind_update_unbind_sort_rules() {
             activity_id: a,
             prize_id: pz,
             total_qty: -1,
-            unlock_hint: "".into()
         },
         3
     )
     .is_err());
     // 修改数量
-    prize_update(&mut c, WHO, ap, 10, "压轴", 4).unwrap();
+    prize_update(&mut c, WHO, ap, 10, 4).unwrap();
     assert_eq!(get(&c, a).unwrap().prizes[0].total_qty, 10);
     // 排序
     let pz2 = prize::upsert(
@@ -237,7 +234,6 @@ fn bind_update_unbind_sort_rules() {
             activity_id: a,
             prize_id: pz2,
             total_qty: 5,
-            unlock_hint: "".into(),
         },
         5,
     )
@@ -285,8 +281,8 @@ fn quantity_cannot_drop_below_occupied_and_unbind_blocked_by_rounds_or_wins() {
     }
     // 作废不占名额：只占 1
     assert_eq!(get(&c, a).unwrap().prizes[0].drawn_qty, 1);
-    assert!(prize_update(&mut c, WHO, ap, 0, "", 2).is_err());
-    prize_update(&mut c, WHO, ap, 1, "", 2).unwrap();
+    assert!(prize_update(&mut c, WHO, ap, 0, 2).is_err());
+    prize_update(&mut c, WHO, ap, 1, 2).unwrap();
     assert_eq!(
         prize_unbind(&mut c, WHO, ap, 3).unwrap_err().code,
         ErrorCode::StateConflict
@@ -381,4 +377,24 @@ fn style_config_validation() {
         deep = json!({ "n": deep });
     }
     assert!(style_set(&mut c, WHO, a, &deep, 2).is_err());
+}
+
+/// 按人员类型加入名单池（FR-06）：只加该类型、跳过回收站与已在池内的人。
+#[test]
+fn pool_add_by_type_only_adds_that_type() {
+    let mut c = db();
+    let a = activity_with_prize(&mut c, 1).0;
+    let ids: Vec<i64> = (1..=4)
+        .map(|i| person(&mut c, &format!("E{i}"), &format!("p{i}")))
+        .collect();
+    c.execute(
+        "UPDATE participant SET ptype=1 WHERE id IN (?1,?2,?3)",
+        [ids[0], ids[1], ids[2]],
+    )
+    .unwrap();
+    c.execute("UPDATE participant SET status=2 WHERE id=?1", [ids[2]])
+        .unwrap();
+    pool_add(&mut c, WHO, a, Some(&[ids[0]]), 1).unwrap();
+    assert_eq!(pool_add_type(&mut c, WHO, a, 1, 2).unwrap(), 1);
+    assert_eq!(get(&c, a).unwrap().activity.member_count, 2);
 }

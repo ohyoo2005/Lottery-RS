@@ -134,7 +134,6 @@ export interface ActivityPrize {
   /** 弃奖空出、可补抽的名额。 */
   redrawQty?: number;
   sortOrder: number;
-  unlockHint: string;
 }
 export type ActivityDetail = Activity & { prizes: ActivityPrize[] };
 export interface ActivityInput {
@@ -164,10 +163,15 @@ export const activityUpsert = (req: ActivityInput) => c<number>('activity_upsert
 export const activityDelete = (id: number, confirmText: string) => c<null>('activity_delete', { id, confirmText });
 export const activitySetStatus = (id: number, action: StatusAction) =>
   c<{ status: number; poolEmpty: boolean }>('activity_set_status', { id, action });
-export const activityPrizeBind = (activityId: number, prizeId: number, totalQty: number, unlockHint: string) =>
-  c<number>('activity_prize_bind', { req: { activityId, prizeId, totalQty, unlockHint } });
-export const activityPrizeUpdate = (apId: number, totalQty: number, unlockHint: string) =>
-  c<null>('activity_prize_update', { apId, totalQty, unlockHint });
+export const activityPrizeBind = (activityId: number, prizeId: number, totalQty: number) =>
+  c<number>('activity_prize_bind', { req: { activityId, prizeId, totalQty } });
+export const activityPrizeUpdate = (apId: number, totalQty: number) =>
+  c<null>('activity_prize_update', { apId, totalQty });
+export const activityPrizeSort = (activityId: number, apIds: number[]) =>
+  c<null>('activity_prize_sort', { activityId, apIds });
+export const participantSort = (ids: number[]) => c<null>('participant_sort', { ids });
+export const activityPoolAddType = (activityId: number, ptype: number) =>
+  c<number>('activity_pool_add_type', { activityId, ptype });
 export const activityPrizeUnbind = (apId: number) => c<null>('activity_prize_unbind', { apId });
 /** participantIds 省略 = 加入名单库内全部未删除人员。 */
 export const activityPoolAdd = (activityId: number, participantIds?: number[]) =>

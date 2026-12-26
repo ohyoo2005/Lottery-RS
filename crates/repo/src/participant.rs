@@ -481,16 +481,33 @@ pub fn purge(
     Ok(staff.len())
 }
 
-/// 拖拽排序持久化：按传入顺序重写 sort_order。
+/// 拖拽排序持久化。`ids` 是拖动后的新顺序（通常只是当前这一页）：
+/// 只在这些人原来占的位置之间重排，其余人员的相对位置不变。
 pub fn sort(conn: &mut Connection, ids: &[i64]) -> R<()> {
     check_ids(ids)?;
     let tx = begin(conn)?;
-    for (i, id) in ids.iter().enumerate() {
-        tx.execute(
-            "UPDATE participant SET sort_order=?1 WHERE id=?2 AND status<>2",
-            params![i as i64 + 1, id],
-        )
-        .map_err(dberr)?;
+    let mut order: Vec<i64> = {
+        let mut st = tx
+            .prepare("SELECT id FROM participant WHERE status<>2 ORDER BY sort_order, id")
+            .map_err(dberr)?;
+        let rows = st.query_map([], |r| r.get(0)).map_err(dberr)?;
+        rows.collect::<Result<_, _>>().map_err(dberr)?
+    };
+    let moved: std::collections::HashSet<i64> = ids.iter().copied().collect();
+    let present: std::collections::HashSet<i64> = order.iter().copied().collect();
+    let mut next = ids.iter().filter(|id| present.contains(id));
+    for slot in order.iter_mut().filter(|id| moved.contains(id)) {
+        if let Some(id) = next.next() {
+            *slot = *id;
+        }
+    }
+    {
+        let mut up = tx
+            .prepare("UPDATE participant SET sort_order=?1 WHERE id=?2 AND sort_order<>?1")
+            .map_err(dberr)?;
+        for (i, id) in order.iter().enumerate() {
+            up.execute(params![i as i64 + 1, id]).map_err(dberr)?;
+        }
     }
     tx.commit().map_err(dberr)
 }

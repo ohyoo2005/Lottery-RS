@@ -207,7 +207,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
 
   const follow = (a: GuideAction) => {
     switch (a.kind) {
-      case 'activate': return void run(() => activitySetStatus(aid as number, 'activate'), '活动已激活。');
+      case 'activate': return void run(() => activitySetStatus(aid as number, 'activate'), current?.status === 2 ? '活动已恢复。' : '活动已激活。');
       case 'create': return setEditing({ activityId: aid, apId: a.apId, name: a.name, repeatPolicy: 1, batchSize: a.batchSize });
       case 'edit': return setEditing(a.round);
       case 'freeze': return void prepare(a.round);

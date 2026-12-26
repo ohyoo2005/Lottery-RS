@@ -111,6 +111,17 @@ const INHERITS: &[(&str, &[&str])] = &[
 ];
 
 /// 权限码的中文名称（用于“权限不足”提示与角色配置页，PV-08）。
+/// 保留但当前没有任何功能使用的权限码：权限清单仍完整（设计 §12.2），
+/// 角色编辑界面不列出它们，免得管理员勾了却没有任何效果。
+pub const RESERVED_PERMISSIONS: &[&str] = &[
+    "display:control",
+    "activity:export",
+    "strategy:edit",
+    "backup:clear",
+    "menu:manage",
+    "ops:operate",
+];
+
 pub fn permission_label(code: &str) -> &'static str {
     match code {
         "lottery:draw" => "执行抽奖",

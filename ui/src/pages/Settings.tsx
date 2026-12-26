@@ -23,7 +23,6 @@ const GROUPS: { scope: string; title: string; fields: Field[] }[] = [
     { key: 'appearance.primary_color', label: '自定义主色（仅“自定义主色”主题生效）', kind: 'color' },
   ] },
   { scope: 'display', title: '大屏显示', fields: [
-    { key: 'display.title', label: '大屏标题', kind: 'text', max: 60 },
     { key: 'display.show_department', label: '显示部门', kind: 'bool' },
     { key: 'display.show_round_info', label: '显示轮次信息行', kind: 'bool' },
     { key: 'display.show_prize_remaining', label: '显示奖项剩余名额', kind: 'bool' },
@@ -33,9 +32,7 @@ const GROUPS: { scope: string; title: string; fields: Field[] }[] = [
       { value: 'classic', label: '经典' }, { value: 'electronic', label: '电子' }, { value: 'drum', label: '鼓点' }] },
     { key: 'display.music_volume', label: '音量', kind: 'int', min: 0, max: 100, unit: '%' },
   ] },
-  { scope: 'style', title: '抽奖样式', fields: [
-    { key: 'style.preset', label: '样式预设', kind: 'enum', options: [
-      { value: 'classic', label: '经典' }, { value: 'elegant', label: '典雅' }, { value: 'lively', label: '活泼' }] },
+  { scope: 'style', title: '抽奖动画', fields: [
     { key: 'draw.spin_min_secs', label: '动画最短时长', kind: 'int', min: 2, max: 10, unit: '秒' },
     { key: 'draw.spin_max_secs', label: '动画最长时长', kind: 'int', min: 2, max: 12, unit: '秒' },
   ] },

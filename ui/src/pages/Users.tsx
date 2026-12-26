@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import * as ad from '../api/admin';
-import { PERMISSIONS, PERMISSION_LABELS } from '../gen/constants';
+import { PERMISSIONS, RESERVED_PERMISSIONS, PERMISSION_LABELS } from '../gen/constants';
 import { can } from '../api/session';
 import { showError } from '../utils/useAsync';
 import { clientPager } from '../utils/pagination';
@@ -111,7 +111,7 @@ export default function Users() {
             </Space>
             <Form.Item label="权限（敏感权限不会被页面级权限自动涵盖，需单独勾选）">
               <Checkbox.Group disabled={rForm.isSystem} value={rForm.permissions} onChange={(v) => setRForm({ ...rForm, permissions: v as string[] })} style={{ maxHeight: 320, overflow: 'auto', display: 'block' }}
-                options={PERMISSIONS.map((p) => ({ value: p, label: `${PERMISSION_LABELS[p] ?? p}（${p}）` }))} />
+                options={PERMISSIONS.filter((p) => !RESERVED_PERMISSIONS.includes(p)).map((p) => ({ value: p, label: `${PERMISSION_LABELS[p] ?? p}（${p}）` }))} />
             </Form.Item>
           </Form>
         )}
