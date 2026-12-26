@@ -24,6 +24,7 @@ export function drawGuide(activity: ActivityDetail | null, rounds: Round[], game
   if (activity.status === 3 || activity.status === 4) return warn('这个活动已经结束', '只能查看轮次和复算验证，不能再开奖。');
   if (activity.prizes.length === 0) return warn('还没有给活动绑定奖项', '请到“抽奖配置”第 4 步“奖项名额”绑定奖项并填写数量。');
   if (activity.memberCount === 0) return warn('名单池是空的', '请到“抽奖配置”第 5 步“名单池”把参加抽奖的人员加进来。');
+  if (activity.status === 2) return info('活动已暂停', '恢复后可以继续开奖。', '恢复活动', { kind: 'activate' });
   if (activity.status !== 1) return info('第 1 步：激活活动', '只有“进行中”的活动可以开奖。', '激活活动', { kind: 'activate' });
 
   if (gameOpen) return info('“抽奖品”进行中', '在下方选择上场的人，点“让他抽奖”；全部抽完或要停止时点“结束本场”。');
@@ -57,5 +58,5 @@ export function drawGuide(activity: ActivityDetail | null, rounds: Round[], game
     const base = slots > 0 ? rounds.find((r) => r.apId === p.apId && r.status === ROUND.FINISHED) : undefined;
     if (base) return info(`${p.prizeName}还有 ${slots} 个名额`, '弃奖或提前结束留下的名额用“补抽”完成，需要填写理由。', '补抽', { kind: 'redraw', round: base, batchSize: Math.min(slots, 100) });
   }
-  return { tone: 'success', title: '所有名额都已抽完', detail: '下一步：到“中奖核验”核销领奖、导出台账；到“抽奖回看”导出公平性报告。' };
+  return { tone: 'success', title: '所有名额都已抽完', detail: '下一步：到“中奖核验”核销领奖、导出台账；到“收尾归档”导出公平性报告、备份并归档。' };
 }

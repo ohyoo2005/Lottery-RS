@@ -84,7 +84,6 @@ pub fn activity_with_prize(c: &mut Connection, qty: i64) -> (i64, i64, i64) {
             activity_id: a,
             prize_id: pz,
             total_qty: qty,
-            unlock_hint: "".into(),
         },
         100,
     )

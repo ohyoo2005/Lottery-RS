@@ -436,8 +436,8 @@ fn audit_chain_stays_valid_after_a_busy_session() {
     ok(setting_set(
         &f.s,
         &f.admin,
-        "display.title".into(),
-        json!("标题"),
+        "display.music_volume".into(),
+        json!(30),
         T,
     ));
     ok(participant_soft_delete(&f.s, &f.admin, vec![1], T));

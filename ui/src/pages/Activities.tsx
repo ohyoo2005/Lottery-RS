@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
+import { Dropdown,
   Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import {
   ACTIVITY_STATUS, activityDelete, activityGet, activityPage, activityPoolAdd, activityPoolCopy, activityPoolPage, activityPoolRemove,
-  activityPrizeBind, activityPrizeUnbind, activityPrizeUpdate, activitySetStatus, activityUpsert, participantPage,
+  activityPrizeBind, activityPrizeUnbind, activityPrizeUpdate, activityPrizeSort, activityPoolAddType, dictList, type DictItem, activitySetStatus, activityUpsert, participantPage,
   prizePage, ruleList, ruleRemove, ruleSet,
   type Activity, type ActivityDetail, type ActivityPrize, type Participant, type PoolMember, type Prize, type Rule, type StatusAction,
 } from '../api/prep';
 import StyleTab from './StyleTab';
 import { MODE_LABEL } from '../display/Stage';
+import { useRowDrag } from '../components/useRowDrag';
 import RegisterModal from '../components/RegisterModal';
 import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
@@ -146,12 +147,15 @@ export function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editab
   const [form] = Form.useForm();
   useEffect(() => { if (open) prizePage(undefined, true, 1, 200).then((p) => setPrizes(p.items)).catch(showError); }, [open]);
   const bound = new Set(d.prizes.map((p) => p.prizeId));
+  const canSort = editable && can('activity:edit') && d.prizes.length > 1;
+  const drag = useRowDrag(d.prizes, (p: ActivityPrize) => p.apId,
+    (ids) => void act(() => activityPrizeSort(d.id, ids), '顺序已保存。', onChange), canSort);
 
   const cols: ColumnsType<ActivityPrize> = [
     { title: '奖项', dataIndex: 'prizeName' },
     { title: '总数', dataIndex: 'totalQty', width: 90, render: (v: number, r) => editable && can('activity:edit') ? (
       <InputNumber min={Math.max(1, r.drawnQty)} max={100000} precision={0} defaultValue={v} size="small"
-        onBlur={(e) => { const n = Number(e.target.value); if (n !== v && Number.isFinite(n)) void act(() => activityPrizeUpdate(r.apId, n, r.unlockHint), '数量已更新。', onChange); }} />) : v },
+        onBlur={(e) => { const n = Number(e.target.value); if (n !== v && Number.isFinite(n)) void act(() => activityPrizeUpdate(r.apId, n), '数量已更新。', onChange); }} />) : v },
     { title: '已占用', dataIndex: 'drawnQty', width: 80 },
     { title: '剩余', dataIndex: 'remainingQty', width: 80 },
     { title: '操作', width: 80, render: (_, r) => editable && can('activity:edit') && (
@@ -161,9 +165,10 @@ export function PrizesTab({ d, editable, onChange }: { d: ActivityDetail; editab
   return (
     <div>
       {editable && can('activity:edit') && <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setOpen(true)}>绑定奖项</Button>}
-      <Table<ActivityPrize> rowKey="apId" size="small" pagination={clientPager('项')} columns={cols} dataSource={d.prizes} />
+      {canSort && <Typography.Paragraph type="secondary">拖动左侧手柄按开奖先后排序（如三等奖在最上面），开奖引导会按这个顺序提示下一个奖项。</Typography.Paragraph>}
+      <Table<ActivityPrize> rowKey="apId" size="small" pagination={false} columns={[...drag.column, ...cols]} dataSource={d.prizes} onRow={drag.onRow} />
       <Modal open={open} title="绑定奖项" okText="绑定" cancelText="取消" onCancel={() => setOpen(false)} destroyOnClose
-        onOk={async () => { const v = await form.validateFields(); if (await act(() => activityPrizeBind(d.id, v.prizeId, v.qty, ''), '已绑定。', onChange)) setOpen(false); }}>
+        onOk={async () => { const v = await form.validateFields(); if (await act(() => activityPrizeBind(d.id, v.prizeId, v.qty), '已绑定。', onChange)) setOpen(false); }}>
         <Form form={form} layout="vertical" initialValues={{ qty: 1 }}>
           <Form.Item name="prizeId" label="奖项" rules={[{ required: true, message: '请选择奖项' }]}>
             <Select options={prizes.filter((p) => !bound.has(p.id)).map((p) => ({ value: p.id, label: p.name }))} placeholder="仅显示已启用且未绑定的奖项" />
@@ -185,6 +190,13 @@ export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable
   const [copying, setCopying] = useState(false);
   const [registering, setRegistering] = useState(false);
   const done = () => { setSel([]); void reload(); onChange(); };
+  const [types, setTypes] = useState<DictItem[]>([]);
+  useEffect(() => { dictList('ptype').then((t) => setTypes(t.filter((x) => x.isEnabled))).catch(showError); }, []);
+  const addType = (t: DictItem) => Modal.confirm({
+    title: `把全部“${t.name}”人员加入名单池？`,
+    content: '已在池内的不会重复。', okText: '加入', cancelText: '取消',
+    onOk: () => act(async () => { const n = await activityPoolAddType(d.id, Number(t.code)); message.success(`新增 ${n} 人。`); }, undefined, done),
+  });
   const cols: ColumnsType<PoolMember> = [
     { title: '工号', dataIndex: 'staffNo', width: 110 }, { title: '姓名', dataIndex: 'name' }, { title: '部门', dataIndex: 'department' },
     { title: '权重', dataIndex: 'weight', width: 70 },
@@ -200,6 +212,11 @@ export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable
             onConfirm={() => act(async () => { const n = await activityPoolAdd(d.id); message.success(`新增 ${n} 人。`); }, undefined, done)}>
             <Button>加入全部人员</Button>
           </Popconfirm>
+        )}
+        {canEdit && types.length > 1 && (
+          <Dropdown menu={{ items: types.map((t) => ({ key: t.code, label: t.name, onClick: () => addType(t) })) }}>
+            <Button>按人员类型加入</Button>
+          </Dropdown>
         )}
         {canEdit && can('participant:manage') && <Button onClick={() => setPicking(true)}>选择人员加入</Button>}
         {canEdit && can('participant:manage') && <Button onClick={() => setRegistering(true)}>临时来人登记</Button>}

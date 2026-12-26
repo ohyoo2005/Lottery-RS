@@ -21,6 +21,10 @@ describe('drawGuide', () => {
     expect(kind(act(1), [round(3)])).toBe('confirm');
     expect(kind(act(1, 0, 1), [round(4)])).toBe('redraw');
   });
+  it('暂停的活动提示恢复；抽完后引导去收尾归档', () => {
+    expect(drawGuide(act(2), []).button).toBe('恢复活动');
+    expect(drawGuide(act(1, 0), [round(4)]).detail).toContain('收尾归档');
+  });
   it('缺少配置或活动结束时说明原因', () => {
     expect(drawGuide(act(1, 3, 0, 0), []).title).toContain('名单池是空的');
     expect(drawGuide(act(3), []).action).toBeUndefined();

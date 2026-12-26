@@ -42,7 +42,7 @@ test('首页：健康状态定时刷新并显示更新时间，可进入向导�
   await expect(page.getByText('第 1 步：导入名单')).toBeVisible();
 });
 
-test('向导十步在一页内走完，含核验与回看', async ({ page }) => {
+test('向导十一步在一页内走完，含核验、回看与收尾归档', async ({ page }) => {
   await mockTauri(page);
   await login(page);
   await openMenu(page, '抽奖配置');
@@ -66,6 +66,15 @@ test('向导十步在一页内走完，含核验与回看', async ({ page }) => 
   await expect(page.getByText('第 10 步：抽奖回看')).toBeVisible();
   await expect(page.getByText('请先选择轮次')).toBeVisible();
   await shot(page, 'wizard-history');
+  await page.getByRole('button', { name: '下一步' }).click();
+  await expect(page.getByText('第 11 步：收尾归档')).toBeVisible();
+  await expect(page.getByText('没有待领取的奖。')).toBeVisible();
+  await shot(page, 'wizard-close');
+  await page.getByRole('button', { name: '立即备份' }).click();
+  await expect.poll(async () => (await callsOf(page, 'backup_create')).length).toBe(1);
+  await page.getByRole('button', { name: '结束活动' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /结\s*束/ }).click();
+  await expect.poll(async () => (await callsOf(page, 'activity_set_status'))[0]?.action).toBe('complete');
 });
 
 test('新增人员：手机号与工号有类型、长度和格式限制（问题十）', async ({ page }) => {
@@ -203,4 +212,60 @@ test('向导步骤条在小窗口里不溢出', async ({ page }) => {
   const box = await last.boundingBox();
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024);
   await shot(page, 'wizard-narrow');
+});
+
+const person = (id: number) => ({ id, staffNo: `E00${id}`, name: `员工${id}`, department: '研发部', ptype: 0, phoneMask: null, weight: 1, tags: [], status: 0, hasPhoto: false });
+const bound = (apId: number, prizeName: string) => ({ apId, prizeId: apId, prizeName, totalQty: 1, drawnQty: 0, remainingQty: 1 });
+const paged = (items: unknown[]) => ({ total: items.length, page: 1, size: 20, items });
+
+test('名单拖动手柄调整顺序', async ({ page }) => {
+  await mockTauri(page, { participant_page: paged([person(1), person(2), person(3)]) });
+  await login(page);
+  await openMenu(page, '名单管理');
+  const handles = page.getByRole('button', { name: '拖动排序' });
+  await handles.nth(2).dragTo(page.getByRole('row', { name: /员工1/ }));
+  await expect.poll(async () => (await callsOf(page, 'participant_sort'))[0]?.ids).toEqual([3, 1, 2]);
+  await shot(page, 'sort-roster');
+});
+
+test('向导里拖动奖项调整开奖顺序，并可按人员类型加入名单池', async ({ page }) => {
+  await mockTauri(page, {
+    activity_get: { id: 1, name: '2027 新春年会', description: '', drawMode: 0, status: 1, planStart: null, planEnd: null, prizeCount: 2, memberCount: 8, prizes: [bound(1, '一等奖'), bound(2, '三等奖')] },
+    dict_list: [{ id: 1, dtype: 'ptype', code: '0', name: '内部', sortOrder: 0, isEnabled: true }, { id: 2, dtype: 'ptype', code: '1', name: '嘉宾', sortOrder: 1, isEnabled: true }],
+  });
+  await login(page);
+  await openMenu(page, '抽奖配置');
+  for (let i = 0; i < 2; i += 1) await page.getByRole('button', { name: '下一步' }).click();
+  await page.locator('.ant-card .ant-select').first().click();
+  await page.getByTitle('2027 新春年会').click();
+  await expect(page.getByRole('button', { name: '修改所选活动' })).toBeVisible();
+  await page.getByRole('button', { name: '下一步' }).click();
+  await page.getByRole('button', { name: '拖动排序' }).nth(1).dragTo(page.getByRole('row', { name: /一等奖/ }));
+  await expect.poll(async () => (await callsOf(page, 'activity_prize_sort'))[0]?.apIds).toEqual([2, 1]);
+  await shot(page, 'sort-prizes');
+  await page.getByRole('button', { name: '下一步' }).click();
+  await page.getByRole('button', { name: '按人员类型加入' }).hover();
+  await page.getByRole('menuitem', { name: '嘉宾' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /加\s*入/ }).click();
+  await expect.poll(async () => (await callsOf(page, 'activity_pool_add_type'))[0]?.ptype).toBe(1);
+});
+
+test('中奖核验勾选后批量核销', async ({ page }) => {
+  const win = (id: number) => ({ id, roundId: 1, roundName: '第一轮', activityId: 1, prizeName: '一等奖', staffNo: `E00${id}`, name: `员工${id}`, department: '研发部', seq: id, claimCode: `C00${id}`, claimStatus: 0, claimedAt: null, claimOperator: null, forfeitReason: null, voidReason: null, drawTime: 0 });
+  await mockTauri(page, { record_page: paged([win(1), win(2)]), win_claim: { claimed: 2, failed: [] } });
+  await login(page);
+  await openMenu(page, '中奖核验');
+  await page.getByRole('row', { name: /员工1/ }).getByRole('checkbox').check();
+  await page.getByRole('row', { name: /员工2/ }).getByRole('checkbox').check();
+  await shot(page, 'batch-claim');
+  await page.getByRole('button', { name: '批量核销（2）' }).click();
+  await page.getByRole('button', { name: /^核\s*销$/ }).last().click();
+  await expect.poll(async () => (await callsOf(page, 'win_claim'))[0]?.ids).toEqual([1, 2]);
+});
+
+test('首页分组给出快捷入口', async ({ page }) => {
+  await mockTauri(page);
+  await login(page);
+  await expect(page.locator('.ant-card').filter({ hasText: '系统与维护' }).getByText('运维与备份')).toBeVisible();
+  await expect(page.locator('.ant-card').filter({ hasText: '抽奖业务（向导里都包含' }).getByText('名单管理')).toBeVisible();
 });

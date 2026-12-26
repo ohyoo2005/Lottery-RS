@@ -102,6 +102,11 @@ fn render_ts(k: &Constants) -> String {
         ));
     }
     o.push_str("};\n\n");
+    o.push_str("export const RESERVED_PERMISSIONS: readonly string[] = [\n");
+    for p in lottery_core::permission::RESERVED_PERMISSIONS {
+        o.push_str(&format!("  {},\n", json_str(p)));
+    }
+    o.push_str("];\n\n");
     o.push_str("export const NON_INHERITABLE_PERMISSIONS = [\n");
     for p in k.non_inheritable_permissions {
         o.push_str(&format!("  {},\n", json_str(p)));

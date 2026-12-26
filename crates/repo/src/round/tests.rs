@@ -755,7 +755,6 @@ fn bind_second_prize(c: &mut Connection, a: i64) -> i64 {
             activity_id: a,
             prize_id: pz,
             total_qty: 3,
-            unlock_hint: "".into(),
         },
         100,
     )

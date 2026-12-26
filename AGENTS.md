@@ -75,7 +75,7 @@ bash scripts/check-bundle-size.sh
 
 设计文档未规定的细节，**先查官方文档**（Tauri 2 / rusqlite / Ant Design 5），不要凭记忆臆造 API；需求变更走设计文档 §5.3 变更控制（先记 worklog 再改）。设计正文与文末附录冲突时以附录为准。
 
-## 9. 当前状态（v0.3.1）
+## 9. 当前状态（v0.4.0）
 
 功能已齐、三平台可打包，处于真机实测阶段。待办：真机用例、真实 v1.4.1 备份预检、代码签名（见 `docs/用户测试报告.md`、`docs/design/pending-validation.md`）。
 
@@ -103,7 +103,9 @@ bash scripts/check-bundle-size.sh
 - 新增输入框：前端过滤（`utils/validators.ts`）+ 后端复核。新增列表必须分页。
 - 新增审计动作须在 `utils/auditLabels.ts` 给中文（有测试拦截）。新增页面/菜单/按钮须补 `ui/e2e/`。
 - 新增后端命令要确认界面上有入口。
-- 抽奖向导（`Wizard.tsx`）覆盖配置到核验、回看的全流程；现场才用得到的操作放在用它的页面里，不单开菜单。
+- 抽奖向导（`Wizard.tsx`）覆盖配置→开奖→核验→回看→收尾归档全流程，业务功能必须能在向导内完成；系统维护类只在首页给快捷入口，不另做第二个向导。现场才用得到的操作放在用它的页面里，不单开菜单。
+- 不保留没有读取方的设置项；保留但未生效的权限码列入 `permission::RESERVED_PERMISSIONS`，角色编辑器不显示。
+- 主窗口 `dragDropEnabled: false`（否则 Windows 上页面内拖拽与拖文件导入失效），勿改回。
 - 内置角色权限启动时同步；新权限要判断是否加入 operator 排除清单。
 - 读取失败不得静默吞掉：告诉用户发生了什么、接下来怎么办。
 - 内置使用说明改内容要提升 `HELP_VERSION`；界面文案、使用说明、`README.md` 与 `docs/` 随功能同一提交更新。

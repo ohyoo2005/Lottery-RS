@@ -114,7 +114,6 @@ pub struct ActivityPrizeView {
     /// 因弃奖空出、可用“补抽”补上的名额。
     pub redraw_qty: i64,
     pub sort_order: i64,
-    pub unlock_hint: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,7 +141,7 @@ pub fn get(conn: &Connection, id: i64) -> R<ActivityDetail> {
     let mut st = conn
         .prepare(
             "SELECT ap.id, ap.prize_id, p.name, p.level, v.total_qty, v.drawn_qty, MAX(0, v.remaining_qty),
-                    ap.sort_order, ap.unlock_hint,
+                    ap.sort_order,
                     MAX(0, v.total_qty - (SELECT COUNT(*) FROM win_record w
                                           WHERE w.ap_id = ap.id AND w.claim_status IN (0,1)))
                       - MAX(0, v.remaining_qty)
@@ -163,8 +162,7 @@ pub fn get(conn: &Connection, id: i64) -> R<ActivityDetail> {
                 drawn_qty: r.get(5)?,
                 remaining_qty: r.get(6)?,
                 sort_order: r.get(7)?,
-                unlock_hint: r.get(8)?,
-                redraw_qty: r.get(9)?,
+                redraw_qty: r.get(8)?,
             })
         })
         .map_err(dberr)?
@@ -399,8 +397,6 @@ pub struct BindReq {
     pub activity_id: i64,
     pub prize_id: i64,
     pub total_qty: i64,
-    #[serde(default)]
-    pub unlock_hint: String,
 }
 
 fn check_qty(q: i64) -> R<()> {
@@ -410,17 +406,8 @@ fn check_qty(q: i64) -> R<()> {
     Ok(())
 }
 
-fn check_hint(h: &str) -> R<String> {
-    let h = h.trim();
-    if h.chars().count() > 100 {
-        return Err(field_error("解锁提示", "不能超过 100 字"));
-    }
-    Ok(h.to_string())
-}
-
 pub fn prize_bind(conn: &mut Connection, who: Actor<'_>, req: &BindReq, now: i64) -> R<i64> {
     check_qty(req.total_qty)?;
-    let hint = check_hint(&req.unlock_hint)?;
     let tx = begin(conn)?;
     require_editable(&tx, req.activity_id)?;
     let enabled: Option<i64> = tx
@@ -448,8 +435,8 @@ pub fn prize_bind(conn: &mut Connection, who: Actor<'_>, req: &BindReq, now: i64
         )
         .map_err(dberr)?;
     let res = tx.execute(
-        "INSERT INTO activity_prize(activity_id, prize_id, total_qty, sort_order, unlock_hint) VALUES (?1,?2,?3,?4,?5)",
-        params![req.activity_id, req.prize_id, req.total_qty, next, hint],
+        "INSERT INTO activity_prize(activity_id, prize_id, total_qty, sort_order) VALUES (?1,?2,?3,?4)",
+        params![req.activity_id, req.prize_id, req.total_qty, next],
     );
     match res {
         Ok(_) => {}
@@ -483,17 +470,15 @@ fn ap_row(tx: &Connection, ap_id: i64) -> R<(i64, i64)> {
     .ok_or_else(|| CoreError::new(ErrorCode::NotFound))
 }
 
-/// 调整数量/提示。数量不得低于已占名额（有效 + 待领取/已领取/弃奖）。
+/// 调整数量。数量不得低于已占名额（有效 + 待领取/已领取/弃奖）。
 pub fn prize_update(
     conn: &mut Connection,
     who: Actor<'_>,
     ap_id: i64,
     total_qty: i64,
-    unlock_hint: &str,
     now: i64,
 ) -> R<()> {
     check_qty(total_qty)?;
-    let hint = check_hint(unlock_hint)?;
     let tx = begin(conn)?;
     let (act, prize) = ap_row(&tx, ap_id)?;
     require_editable(&tx, act)?;
@@ -510,8 +495,8 @@ pub fn prize_update(
         )));
     }
     tx.execute(
-        "UPDATE activity_prize SET total_qty=?1, unlock_hint=?2 WHERE id=?3",
-        params![total_qty, hint, ap_id],
+        "UPDATE activity_prize SET total_qty=?1 WHERE id=?2",
+        params![total_qty, ap_id],
     )
     .map_err(dberr)?;
     audit_tx(
@@ -634,6 +619,36 @@ pub fn pool_add(
         "activity",
         &activity_id.to_string(),
         json!({"poolAdded": added, "all": ids.is_none()}),
+    )?;
+    tx.commit().map_err(dberr)?;
+    Ok(added)
+}
+
+/// 按人员类型把名单库内未删除的人员加入名单池（FR-06）。返回新增人数。
+pub fn pool_add_type(
+    conn: &mut Connection,
+    who: Actor<'_>,
+    activity_id: i64,
+    ptype: i64,
+    now: i64,
+) -> R<usize> {
+    let tx = begin(conn)?;
+    require_editable(&tx, activity_id)?;
+    let added = tx
+        .execute(
+            "INSERT OR IGNORE INTO activity_member(activity_id, participant_id, added_at)
+             SELECT ?1, id, ?2 FROM participant WHERE status<>2 AND ptype=?3",
+            params![activity_id, now, ptype],
+        )
+        .map_err(dberr)?;
+    audit_tx(
+        &tx,
+        now,
+        who,
+        "ACTIVITY_UPDATE",
+        "activity",
+        &activity_id.to_string(),
+        json!({"poolAdded": added, "ptype": ptype}),
     )?;
     tx.commit().map_err(dberr)?;
     Ok(added)

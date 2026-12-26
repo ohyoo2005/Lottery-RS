@@ -275,6 +275,23 @@ fn sort_persists_order() {
     assert_eq!(names, ["c", "a", "b"]);
 }
 
+/// 分页下拖动只重排传入的几行，其余人员的位置不变。
+#[test]
+fn sort_keeps_other_rows_in_place() {
+    let mut c = db();
+    let ids: Vec<i64> = (1..=5)
+        .map(|i| person(&mut c, &format!("E{i}"), &format!("p{i}")))
+        .collect();
+    sort(&mut c, &[ids[3], ids[2]]).unwrap();
+    let names: Vec<_> = page(&c, &Filter::default(), PG)
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    assert_eq!(names, ["p1", "p2", "p4", "p3", "p5"]);
+}
+
 #[test]
 fn photo_roundtrip_and_validation() {
     let mut c = db();

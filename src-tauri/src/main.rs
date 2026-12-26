@@ -343,6 +343,7 @@ fn main() {
             prep::activity_prize_unbind,
             prep::activity_prize_sort,
             prep::activity_pool_add,
+            prep::activity_pool_add_type,
             prep::activity_pool_remove,
             prep::activity_pool_page,
             prep::activity_pool_copy,

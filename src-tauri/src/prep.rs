@@ -226,9 +226,8 @@ pub fn activity_prize_update(
     token: String,
     ap_id: i64,
     total_qty: i64,
-    unlock_hint: String,
 ) -> ApiResponse<()> {
-    p::activity_prize_update(&state, &token, ap_id, total_qty, unlock_hint, now_ms())
+    p::activity_prize_update(&state, &token, ap_id, total_qty, now_ms())
 }
 
 #[tauri::command]
@@ -258,6 +257,16 @@ pub fn activity_pool_add(
     participant_ids: Option<Vec<i64>>,
 ) -> ApiResponse<usize> {
     p::activity_pool_add(&state, &token, activity_id, participant_ids, now_ms())
+}
+
+#[tauri::command]
+pub fn activity_pool_add_type(
+    state: State<'_, AppState>,
+    token: String,
+    activity_id: i64,
+    ptype: i64,
+) -> ApiResponse<usize> {
+    p::activity_pool_add_type(&state, &token, activity_id, ptype, now_ms())
 }
 
 #[tauri::command]
