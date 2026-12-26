@@ -3,14 +3,20 @@ import { Alert, Button, Card, Select, Space, Spin, Steps, Typography, message } 
 import { activityGet, activityPage, participantPage, prizePage, type Activity, type ActivityDetail } from '../api/prep';
 import { can } from '../api/session';
 import { showError } from '../utils/useAsync';
+import './wizard.css';
 import MediaSettings from '../components/MediaSettings';
 import { ActivityModal, PoolTab, PrizesTab, RulesTab } from './Activities';
+import History from './History';
 import Lottery from './Lottery';
 import Participants from './Participants';
 import Prizes from './Prizes';
+import Records from './Records';
 import StyleTab from './StyleTab';
 
-const STEPS = ['导入名单', '建立奖项', '创建活动', '奖项名额', '名单池', '中奖规则（可选）', '大屏与声音（可选）', '开始抽奖'];
+const STEPS = ['导入名单', '建立奖项', '创建活动', '奖项名额', '名单池', '中奖规则（可选）', '大屏与声音（可选）', '开始抽奖', '中奖核验', '抽奖回看'];
+
+/** 从这一步起是开奖之后的工作（领奖、回看），只要选定活动就能进，已结束的活动也可以。 */
+const AFTER_DRAW = 8;
 
 /** 前五步必须完成才能往后走；其余步骤有默认设置，可以直接跳过。 */
 const REQUIRED = [
@@ -35,7 +41,7 @@ function requiredDone(f: Facts, aid?: number): boolean[] {
   ];
 }
 
-/** 抽奖配置向导：把一场抽奖需要的全部配置按顺序放在一页里完成。 */
+/** 抽奖向导：一场抽奖从配置、开奖到领奖核验和回看，按顺序放在一页里完成。 */
 export default function Wizard() {
   const [step, setStep] = useState(0);
   const [acts, setActs] = useState<Activity[]>([]);
@@ -51,8 +57,8 @@ export default function Wizard() {
         can('prize:manage') ? prizePage(undefined, true, 1, 1) : null,
         activityPage(undefined, undefined, 1, 100),
       ]);
-      // 已结束/归档的活动不能再配置
-      setActs(a.items.filter((x) => x.status <= 2));
+      // 已结束/归档的活动不能再配置，但仍要能选来核验和回看
+      setActs(a.items);
       const next = { people: p ? p.total : null, prizes: z ? z.total : null, detail: aid ? await activityGet(aid) : null };
       setFacts(next);
       return next;
@@ -65,7 +71,7 @@ export default function Wizard() {
 
   // 前面步骤里的增删改不会通知向导，所以跳转前重新读一次再判断
   const go = async (target: number) => {
-    if (target <= step) return setStep(target);
+    if (target <= step || (target >= AFTER_DRAW && aid)) return setStep(target);
     const fresh = await refresh();
     if (!fresh) return;
     const missing = requiredDone(fresh, aid).findIndex((ok) => !ok);
@@ -77,7 +83,8 @@ export default function Wizard() {
   };
 
   const editable = detail ? detail.status <= 2 : false;
-  const done = [...requiredDone(facts, aid), false, false, detail?.status === 1];
+  const done = [...requiredDone(facts, aid), false, false, detail?.status === 1, false, false];
+  const ended = !!detail && detail.status > 2;
 
   const needActivity = step >= 3 && !detail;
   const body = () => {
@@ -87,9 +94,9 @@ export default function Wizard() {
       case 1: return can('prize:manage') ? <Prizes /> : <Alert type="info" message="当前账号没有奖项管理权限，请让管理员完成这一步。" />;
       case 2: return (
         <Space direction="vertical" size={12}>
-          <Typography.Text>选择一个尚未结束的活动继续配置，或新建一个。</Typography.Text>
+          <Typography.Text>选择一个活动继续，或新建一个。已结束的活动只能核验和回看。</Typography.Text>
           <Space wrap>
-            <Select style={{ width: 320 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: a.name }))} />
+            <Select style={{ width: 320 }} placeholder="选择活动" value={aid} onChange={setAid} options={acts.map((a) => ({ value: a.id, label: a.status > 2 ? `${a.name}（已结束）` : a.name }))} />
             {can('activity:create') && <Button type="primary" onClick={() => setCreating(true)}>新建活动</Button>}
           </Space>
         </Space>
@@ -103,18 +110,19 @@ export default function Wizard() {
           <MediaSettings />
         </Space>
       );
-      default: return detail && (
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Lottery key={detail.id} activityId={detail.id} />
-        </Space>
-      );
+      case 7: return detail && (ended
+        ? <Alert type="info" showIcon message="这个活动已经结束，不能再抽奖。" description="点“下一步”去核验领奖、回看过程。" />
+        : <Lottery key={detail.id} activityId={detail.id} />);
+      case AFTER_DRAW: return detail && (can('record:view') ? <Records key={detail.id} activityId={detail.id} /> : <Alert type="info" message="当前账号没有查看中奖记录的权限，请让管理员完成这一步。" />);
+      default: return detail && (can('record:view') ? <History key={detail.id} activityId={detail.id} /> : <Alert type="info" message="当前账号没有查看中奖记录的权限，请让管理员完成这一步。" />);
     }
   };
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Steps labelPlacement="vertical" size="small" current={step} onChange={(v) => void go(v)}
-        items={STEPS.map((title, i) => ({ title, status: i === step ? 'process' : done[i] ? 'finish' : 'wait' }))} />
+        className="wizard-steps"
+        items={STEPS.map((title, i) => ({ title: title.replace('（可选）', ''), status: i === step ? 'process' : done[i] ? 'finish' : 'wait' }))} />
       <Card title={`第 ${step + 1} 步：${STEPS[step]}`} extra={(
         <Space>
           <Button disabled={step === 0} onClick={() => setStep(step - 1)}>上一步</Button>

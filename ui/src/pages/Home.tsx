@@ -29,14 +29,12 @@ import StopOutlined from '@ant-design/icons/es/icons/StopOutlined';
 import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
 import ToolOutlined from '@ant-design/icons/es/icons/ToolOutlined';
 import TrophyOutlined from '@ant-design/icons/es/icons/TrophyOutlined';
-import UserAddOutlined from '@ant-design/icons/es/icons/UserAddOutlined';
 import UserSwitchOutlined from '@ant-design/icons/es/icons/UserSwitchOutlined';
 import CalendarOutlined from '@ant-design/icons/es/icons/CalendarOutlined';
 import { applyTheme } from '../api/theme';
 const Wizard = lazy(() => import('./Wizard'));
 const Dashboard = lazy(() => import('./Dashboard'));
 const History = lazy(() => import('./History'));
-const QuickRegister = lazy(() => import('./QuickRegister'));
 const Activities = lazy(() => import('./Activities'));
 const Dicts = lazy(() => import('./Dicts'));
 const Audit = lazy(() => import('./Audit'));
@@ -69,7 +67,6 @@ interface Page {
 const PAGES: Page[] = [
   { key: 'wizard', icon: <CompassOutlined />, label: '抽奖配置', perm: 'lottery:control', render: () => <Wizard /> },
   { key: 'participants', icon: <TeamOutlined />, label: '名单管理', perm: 'participant:manage', render: () => <Participants /> },
-  { key: 'quick', icon: <UserAddOutlined />, label: '现场登记', perm: 'participant:manage', render: () => <QuickRegister /> },
   { key: 'prizes', icon: <GiftOutlined />, label: '奖项管理', perm: 'prize:manage', render: () => <Prizes /> },
   { key: 'activities', icon: <CalendarOutlined />, label: '活动管理', perm: 'lottery:control', render: () => <Activities /> },
   { key: 'lottery', icon: <ControlOutlined />, label: '抽奖控制台', perm: 'lottery:control', render: () => <Lottery /> },

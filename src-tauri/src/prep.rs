@@ -29,15 +29,6 @@ pub fn participant_page(
 }
 
 #[tauri::command]
-pub fn participant_get(
-    state: State<'_, AppState>,
-    token: String,
-    id: i64,
-) -> ApiResponse<ParticipantView> {
-    p::participant_get(&state, &token, id, now_ms())
-}
-
-#[tauri::command]
 pub fn participant_upsert(
     state: State<'_, AppState>,
     token: String,

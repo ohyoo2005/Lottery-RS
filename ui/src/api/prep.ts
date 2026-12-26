@@ -155,6 +155,8 @@ export interface PoolMember {
 }
 export type StatusAction = 'activate' | 'pause' | 'complete' | 'archive';
 
+export const ACTIVITY_STATUS = ['草稿', '进行中', '已暂停', '已结束', '已归档'];
+
 export const activityPage = (status: number | undefined, keyword: string | undefined, page: number, size: number) =>
   c<Page<Activity>>('activity_page', { status, keyword, page, size });
 export const activityGet = (id: number) => c<ActivityDetail>('activity_get', { id });
@@ -167,8 +169,6 @@ export const activityPrizeBind = (activityId: number, prizeId: number, totalQty:
 export const activityPrizeUpdate = (apId: number, totalQty: number, unlockHint: string) =>
   c<null>('activity_prize_update', { apId, totalQty, unlockHint });
 export const activityPrizeUnbind = (apId: number) => c<null>('activity_prize_unbind', { apId });
-export const activityPrizeSort = (activityId: number, apIds: number[]) =>
-  c<null>('activity_prize_sort', { activityId, apIds });
 /** participantIds 省略 = 加入名单库内全部未删除人员。 */
 export const activityPoolAdd = (activityId: number, participantIds?: number[]) =>
   c<number>('activity_pool_add', { activityId, participantIds: participantIds ?? null });

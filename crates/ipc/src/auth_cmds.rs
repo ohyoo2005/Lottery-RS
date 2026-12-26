@@ -1,11 +1,10 @@
-//! 认证命令（设计文档 §10.2-A）：auth_login / auth_logout / auth_me / auth_change_password。
+//! 认证命令（设计文档 §10.2-A）：auth_login / auth_logout / auth_change_password。
 //! 只做编排：取锁 → 调 repo → 组 DTO。出入参全是纯 JSON（红线 T4）。
 
 use crate::envelope::ApiResponse;
 use crate::guard::{authorize, lock_db, run, Access};
 use lottery_core::crypto::MasterKey;
 use lottery_core::permission::effective_permissions;
-use lottery_core::CoreError;
 use lottery_repo::auth::{self, LoginOk, LoginReq, SessionCtx};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -137,14 +136,6 @@ pub fn auth_logout(state: &AppState, token: &str, now: i64) -> ApiResponse<()> {
     })
 }
 
-pub fn auth_me(state: &AppState, token: &str, now: i64) -> ApiResponse<MeDto> {
-    run(|| {
-        let conn = lock_db(&state.db)?;
-        let ctx = authorize(&conn, token, Access::Session, now)?;
-        Ok::<_, CoreError>(me_of(&ctx))
-    })
-}
-
 pub fn auth_change_password(
     state: &AppState,
     token: &str,
@@ -162,6 +153,7 @@ pub fn auth_change_password(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::m5_cmds::privacy_status;
     use lottery_repo::auth::bootstrap_admin;
     use lottery_repo::open_in_memory_migrated;
     use serde_json::Value;
@@ -187,16 +179,13 @@ mod tests {
     }
 
     #[test]
-    fn full_flow_login_me_change_password_logout() {
+    fn full_flow_login_change_password_logout() {
         let (st, pwd) = state();
         let v = json(auth_login(&st, args("admin", &pwd), T0));
         assert_eq!(v["ok"], true);
         assert_eq!(v["data"]["user"]["mustChangePwd"], true);
         assert_eq!(v["data"]["permissions"].as_array().unwrap().len(), 53);
         let tok = v["data"]["token"].as_str().unwrap().to_string();
-
-        let me = json(auth_me(&st, &tok, T0 + 1));
-        assert_eq!(me["data"]["user"]["username"], "admin");
 
         let v2 = json(auth_change_password(
             &st,
@@ -209,13 +198,13 @@ mod tests {
         assert_eq!(v2["data"]["user"]["mustChangePwd"], false);
         let tok2 = v2["data"]["token"].as_str().unwrap().to_string();
         assert_eq!(
-            json(auth_me(&st, &tok, T0 + 3))["code"],
+            json(privacy_status(&st, &tok, T0 + 3))["code"],
             "E1002",
             "旧令牌已失效"
         );
 
         assert_eq!(json(auth_logout(&st, &tok2, T0 + 4))["ok"], true);
-        assert_eq!(json(auth_me(&st, &tok2, T0 + 5))["code"], "E1002");
+        assert_eq!(json(privacy_status(&st, &tok2, T0 + 5))["code"], "E1002");
     }
 
     #[test]

@@ -7,7 +7,7 @@ import { stageAssetsGet, toggleFullscreen, windowFullscreen, type StageAssets } 
 import type { DisplayState, HonorGroup, Winner } from '../api/round';
 
 /**
- * 大屏/预览窗口页（#/display、#/preview）。本窗口不持有令牌（令牌只在管理端内存里），
+ * 大屏窗口页（#/display）。本窗口不持有令牌（令牌只在管理端内存里），
  * 数据由管理端经 `display://cfg` 推送，开奖表演由 `draw://winners` 触发。与管理端内嵌预览共用 Stage（红线 U3）。
  */
 export default function Display() {
@@ -17,7 +17,6 @@ export default function Display() {
   const [muted, setMuted] = useState(false);
   const [board, setBoard] = useState<HonorGroup[] | null>(null);
   const controls = useControls();
-  const isPreview = window.location.hash.startsWith('#/preview');
 
   const loadAssets = useCallback(() => { stageAssetsGet().then(setAssets).catch(() => undefined); }, []);
 
@@ -44,7 +43,7 @@ export default function Display() {
   if (!state) return <div style={{ color: '#fff', background: '#222', height: '100vh', padding: 40, boxSizing: 'border-box' }}>等待管理端推送数据…</div>;
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#000', cursor: controls ? 'auto' : 'none' }}>
-      <Stage fill state={state} reveal={reveal} assets={assets} sound={!isPreview} muted={muted} board={board}
+      <Stage fill state={state} reveal={reveal} assets={assets} sound muted={muted} board={board}
         spinMs={Math.max(1, assets?.spinSecs ?? 4) * 1000} onDone={() => setReveal(null)} />
       <StageControls visible={controls} muted={muted} onMute={() => setMuted((m) => !m)} />
     </div>

@@ -5,7 +5,7 @@
 //! 只有基础设施错误才回滚。
 
 use crate::audit::{append, NewAudit};
-use crate::error::Error;
+use crate::common::dberr;
 use lottery_core::constants::SESSION_TTL_MS;
 use lottery_core::password::{
     generate_initial_password, hash_password, validate_with, verify_password, Policy,
@@ -19,10 +19,6 @@ use serde_json::json;
 use std::sync::OnceLock;
 
 type R<T> = Result<T, CoreError>;
-
-fn dberr(e: rusqlite::Error) -> CoreError {
-    Error::from(e).into()
-}
 
 /// 用户公开信息（不含任何凭据）。
 #[derive(Debug, Clone, PartialEq, Eq)]

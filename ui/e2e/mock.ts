@@ -11,7 +11,7 @@ const round = (status: number, extra: Record<string, unknown> = {}) => ({
 });
 
 export const winners = (n: number) => Array.from({ length: n }, (_, i) => ({
-  id: i + 1, seq: i + 1, staffNo: `E${String(i + 1).padStart(3, '0')}`, name: `员工${i + 1}`, department: '研发部', isFixed: false,
+  id: i + 1, seq: i + 1, staffNo: `E${String(i + 1).padStart(3, '0')}`, name: `员工${i + 1}`, department: '研发部',
 }));
 
 export const displayState = (extra: Record<string, unknown> = {}) => ({
@@ -32,6 +32,11 @@ export const FIXTURES: Overrides = {
   record_stats: { total: 0, claimed: 0, pending: 0, forfeited: 0, voided: 0, claimRate: 0 },
   participant_page: pageOf([{ id: 1, staffNo: 'E001', name: '员工1', department: '研发部', ptype: 0, phoneMask: '138****5678', weight: 1, tags: [], status: 0, hasPhoto: false }]),
   participant_upsert: 2,
+  activity_pool_add: 1,
+  activity_pool_page: pageOf([]),
+  prize_rule_list: [],
+  draw_event_list: [],
+  round_winners: [],
   dict_list: [{ id: 1, dtype: 'ptype', code: '0', name: '内部', sortOrder: 0, isEnabled: true }],
   prize_page: pageOf([{ id: 1, name: '一等奖', level: 1, remark: '', isEnabled: true, hasIcon: false, boundActivities: 1 }]),
   activity_page: pageOf([activity]),

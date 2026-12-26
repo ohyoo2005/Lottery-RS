@@ -158,4 +158,16 @@ fn full_four_step_flow_through_ipc() {
     assert_eq!(rep["revealed"], true);
     let evs = ok(draw_event_list(&f.s, &f.admin, id, T));
     assert!(evs.as_array().unwrap().iter().any(|e| e["kind"] == "draw"));
+    // 界面与大屏拿到的数据里不带内定信息
+    assert!(evs
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|e| e.get("payload").is_none()));
+    let winners = ok(round_winners(&f.s, &f.admin, id, T));
+    assert!(winners
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|w| w.get("isFixed").is_none()));
 }

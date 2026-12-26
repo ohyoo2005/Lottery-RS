@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-/// 可浏览的表。会话、用户口令、密钥相关表不在其中。
+/// 可浏览的表。会话、用户口令、密钥相关表不在其中；内定名单需专用权限，也不在此浏览。
 const TABLES: &[&str] = &[
     "participant",
     "activity",
@@ -16,7 +16,6 @@ const TABLES: &[&str] = &[
     "activity_prize",
     "draw_round",
     "win_record",
-    "staff_prize_rule",
     "draw_event",
     "setting",
     "dict_item",
@@ -26,21 +25,14 @@ const TABLES: &[&str] = &[
     "audit_log",
 ];
 
-/// 永不输出的列（密文、二进制、种子）。
-const HIDDEN: &[&str] = &["phone_enc", "photo", "icon", "seed", "payload"];
+/// 永不输出的列（密文、二进制、种子、内定标记）。
+const HIDDEN: &[&str] = &["phone_enc", "photo", "icon", "seed", "payload", "is_fixed"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TableStat {
     pub name: String,
     pub rows: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowseData {
-    pub columns: Vec<String>,
-    pub rows: Vec<Vec<Value>>,
 }
 
 pub fn stats(conn: &Connection) -> R<Vec<TableStat>> {
@@ -137,5 +129,14 @@ mod tests {
         assert!(head.contains(&"name".to_string()));
         assert!(!head.contains(&"phone_enc".to_string()) && !head.contains(&"photo".to_string()));
         assert_eq!(p.items.len(), 2);
+    }
+
+    #[test]
+    fn fixed_rules_are_not_browsable() {
+        // 数据浏览只要求运维权限，不能绕过 strategy:fixed 看到内定名单
+        let c = db();
+        assert!(browse(&c, "staff_prize_rule", PG).is_err());
+        let head = &browse(&c, "win_record", PG).unwrap().items[0];
+        assert!(!head.contains(&json!("is_fixed")));
     }
 }

@@ -3,16 +3,12 @@
 //! 红线 F3：内定必须有理由、专用权限（在 ipc 守卫）、审计留痕，且不可隐藏——
 //! 规则落库即会进入公平性报告（M3/M4）。
 
-use crate::common::{audit_tx, begin, dberr, Actor, R};
+use crate::common::{audit_tx, begin, conflict, dberr, Actor, R};
 use lottery_core::activity::{is_editable, validate_rule, RULE_BAN, RULE_FIXED};
 use lottery_core::{CoreError, ErrorCode};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-
-fn conflict(msg: impl Into<String>) -> CoreError {
-    CoreError::with_msg(ErrorCode::StateConflict, msg)
-}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

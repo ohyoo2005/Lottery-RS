@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Typography, message } from 'antd';
+import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Typography } from 'antd';
 import * as rd from '../api/round';
+import { askReason } from '../utils/askReason';
 import { act, showError } from '../utils/useAsync';
-import { cleanMultiline, cleanText } from '../utils/validators';
+import { cleanText } from '../utils/validators';
 import { clientPager } from '../utils/pagination';
 
 /** 进行中场次的操作区：选人 → 让他抽奖。也用于本屏全屏放映时的悬浮条。 */
@@ -62,21 +63,10 @@ export function GamePanel({ game, spinMs, canDraw, onChanged }: PanelProps) {
     okText: '结束本场', cancelText: '继续抽',
     onOk: async () => { await act(() => rd.gameClose(game.id), '本场已结束，结果已生效。', async () => { await onChanged(); }); },
   });
-  const voidGame = () => {
-    let reason = '';
-    Modal.confirm({
-      title: '作废本场（已抽出的结果全部作废）',
-      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = cleanMultiline(e.target.value))} />,
-      okText: '作废本场', cancelText: '取消', okButtonProps: { danger: true },
-      onOk: async () => {
-        if (!reason.trim()) {
-          message.error('请填写理由后再确定。');
-          return Promise.reject(new Error('empty'));
-        }
-        await act(() => rd.gameVoid(game.id, reason), '本场已作废。', async () => { await onChanged(); });
-      },
-    });
-  };
+  const voidGame = () => askReason({
+    title: '作废本场（已抽出的结果全部作废）', okText: '作废本场', danger: true,
+    onOk: (reason) => act(() => rd.gameVoid(game.id, reason), '本场已作废。', async () => { await onChanged(); }),
+  });
 
   return (
     <div data-testid="game-panel">

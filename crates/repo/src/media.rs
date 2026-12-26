@@ -2,8 +2,7 @@
 //!
 //! 只接受按文件头识别出的图片/音频格式，不信任前端给出的类型与扩展名。
 
-use crate::common::{audit_tx, begin, dberr, Actor, R};
-use lottery_core::{CoreError, ErrorCode};
+use crate::common::{audit_tx, begin, dberr, invalid, Actor, R};
 use rusqlite::{params, Connection};
 use serde_json::json;
 
@@ -21,15 +20,11 @@ pub struct Asset {
     pub data: Vec<u8>,
 }
 
-fn bad(msg: &str) -> CoreError {
-    CoreError::with_msg(ErrorCode::InvalidParam, msg)
-}
-
 fn check_kind(kind: &str) -> R<()> {
     if KINDS.contains(&kind) {
         Ok(())
     } else {
-        Err(bad("素材类型不存在，请刷新页面后重试。"))
+        Err(invalid("素材类型不存在，请刷新页面后重试。"))
     }
 }
 
@@ -62,14 +57,14 @@ pub fn set(conn: &mut Connection, who: Actor<'_>, kind: &str, data: &[u8], now: 
     check_kind(kind)?;
     let mime = if kind == "stage_background" {
         if data.len() > MAX_IMAGE_BYTES {
-            return Err(bad("背景图超过 2MB，请换一张更小的图片后重试。"));
+            return Err(invalid("背景图超过 2MB，请换一张更小的图片后重试。"));
         }
-        image_mime(data).ok_or_else(|| bad("背景图只支持 JPG 或 PNG，请更换文件后重试。"))?
+        image_mime(data).ok_or_else(|| invalid("背景图只支持 JPG 或 PNG，请更换文件后重试。"))?
     } else {
         if data.len() > MAX_AUDIO_BYTES {
-            return Err(bad("音频超过 3MB，请剪短或压缩后重试。"));
+            return Err(invalid("音频超过 3MB，请剪短或压缩后重试。"));
         }
-        audio_mime(data).ok_or_else(|| bad("音频只支持 MP3、WAV 或 OGG，请更换文件后重试。"))?
+        audio_mime(data).ok_or_else(|| invalid("音频只支持 MP3、WAV 或 OGG，请更换文件后重试。"))?
     };
     let tx = begin(conn)?;
     tx.execute(

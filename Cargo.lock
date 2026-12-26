@@ -2229,7 +2229,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lottery-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes-gcm",
  "ammonia",
@@ -2249,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "lottery-ipc"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "data-encoding",
  "hex",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "lottery-repo"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes-gcm",
  "calamine",
@@ -2284,13 +2284,12 @@ dependencies = [
 
 [[package]]
 name = "lottery-rs"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "keyring",
  "lottery-core",
  "lottery-ipc",
  "lottery-repo",
- "serde",
  "serde_json",
  "tauri",
  "tauri-build",

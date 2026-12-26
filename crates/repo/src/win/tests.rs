@@ -242,4 +242,18 @@ fn ledger_export_has_rows_and_no_phone() {
     assert_eq!(count(&all), 4);
     assert_eq!(count(&un), 3); // 待领取 2 + 已弃奖 1
     assert_eq!(audit_count(&c, "RECORD_EXPORT"), 2);
+    // 台账会打印、传阅：不带内定标记（披露以公平性报告为准）
+    let head: Vec<String> = {
+        use calamine::{Reader, Xlsx};
+        let mut wb: Xlsx<_> = calamine::open_workbook_from_rs(std::io::Cursor::new(all)).unwrap();
+        let range = wb.worksheet_range_at(0).unwrap().unwrap();
+        range
+            .rows()
+            .next()
+            .unwrap()
+            .iter()
+            .map(|v| v.to_string())
+            .collect()
+    };
+    assert!(!head.iter().any(|h| h.contains("内定")), "{head:?}");
 }

@@ -5,9 +5,9 @@
 
 use crate::auth_cmds::AppState;
 use crate::envelope::ApiResponse;
+use crate::guard::actor;
 use crate::guard::{authorize, lock_db, run, Access};
 use lottery_core::{CoreError, ErrorCode};
-use lottery_repo::auth::SessionCtx;
 use lottery_repo::common::Actor;
 use lottery_repo::common::PageReq;
 use lottery_repo::game::{self as gm, Candidate, GameTurn, GameView, OpenReq};
@@ -20,13 +20,6 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 type R<T> = Result<T, CoreError>;
-
-fn actor(ctx: &SessionCtx) -> Actor<'_> {
-    Actor {
-        id: ctx.user.id,
-        username: &ctx.user.username,
-    }
-}
 
 fn read<T: Serialize>(
     s: &AppState,
@@ -283,7 +276,7 @@ pub fn round_unfinished(s: &AppState, token: &str, now: i64) -> ApiResponse<Vec<
     read(s, token, Access::Perm(CONTROL), now, rd::unfinished)
 }
 
-/// 校验“大屏控制”权限（打开大屏/预览窗口前由壳层调用）。
+/// 校验“大屏控制”权限（打开大屏窗口前由壳层调用）。
 pub fn require_control(s: &AppState, token: &str, now: i64) -> ApiResponse<()> {
     read(s, token, Access::Perm(CONTROL), now, |_| Ok(()))
 }

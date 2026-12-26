@@ -6,6 +6,7 @@ use crate::envelope::ApiResponse;
 use lottery_core::permission::{has_permission, permission_label};
 use lottery_core::{CoreError, ErrorCode};
 use lottery_repo::auth::{validate_session, SessionCtx};
+use lottery_repo::common::Actor;
 use rusqlite::Connection;
 use serde::Serialize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -14,7 +15,7 @@ use std::sync::Mutex;
 /// 命令所需的访问级别。
 #[derive(Debug, Clone, Copy)]
 pub enum Access<'a> {
-    /// 只要求已登录；允许“待强制改密”的会话（auth_me / 改密 / 登出）。
+    /// 只要求已登录；允许“待强制改密”的会话（改密 / 登出）。
     Session,
     /// 已登录、已完成强制改密，且具备指定权限码（含继承规则）。
     Perm(&'a str),
@@ -76,6 +77,14 @@ where
         );
     }
     r.into()
+}
+
+/// 会话用户即操作人（写审计用）。
+pub(crate) fn actor(ctx: &SessionCtx) -> Actor<'_> {
+    Actor {
+        id: ctx.user.id,
+        username: &ctx.user.username,
+    }
 }
 
 fn now_ms() -> i64 {

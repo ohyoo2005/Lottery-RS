@@ -24,7 +24,7 @@ export default function StyleTab({ id, editable }: { id: number; editable: boole
   );
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Alert type="info" showIcon message="样式优先级：这里的自定义项 > 预设 > 默认。大屏与“独立预览窗口”使用同一套渲染，保存后在抽奖控制台点“独立预览窗口”即可看到真实效果。" />
+      <Alert type="info" showIcon message="样式优先级：这里的自定义项 > 预设 > 默认。大屏与控制台预览使用同一套渲染，保存后在抽奖控制台的预览里即可看到真实效果。" />
       <Form layout="vertical">
         <Form.Item label="预设"><Select disabled={!editable} style={{ width: 220 }} value={s.preset ?? ''} onChange={(v) => setS({ ...s, preset: v || undefined })} options={PRESETS.map((x) => ({ value: x.value, label: x.label }))} /></Form.Item>
         <Space size={24} wrap>

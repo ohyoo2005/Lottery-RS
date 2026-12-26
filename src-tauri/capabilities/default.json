@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "最小权限：仅核心窗口能力，核心窗口能力 + 原生文件/目录对话框（导出另存为、备份目录选择）",
-  "windows": ["main", "display", "preview"],
+  "windows": ["main", "display"],
   "permissions": ["core:default", "dialog:default"]
 }

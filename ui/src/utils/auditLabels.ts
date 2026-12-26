@@ -1,3 +1,4 @@
+import { ACTIVITY_STATUS } from '../api/prep';
 // 审计日志的中文呈现。库里与导出文件仍保存原始代码（便于核对哈希链与机器处理）。
 import { CLAIM_LABEL } from '../api/ops';
 import { PERMISSION_LABELS } from '../gen/constants';
@@ -46,7 +47,6 @@ export const DETAIL_LABEL: Record<string, string> = {
 const REASON: Record<string, string> = {
   unknown_user: '账号不存在', bad_password: '密码错误', locked: '账号已锁定', disabled: '账号已停用', not_admin: '不是管理员',
 };
-const ACT_STATUS = ['草稿', '进行中', '已暂停', '已结束', '已归档'];
 const SCOPE: Record<string, string> = { business: '仅业务数据', all: '全部' };
 const WINDOW: Record<string, string> = { admin: '管理端', display: '大屏' };
 const RULE: Record<number, string> = { 1: '内定', 2: '禁止中此奖' };
@@ -74,7 +74,7 @@ function valueLabel(action: string, key: string, v: unknown): string {
   if (key === 'ruleType') return RULE[Number(v)] ?? s;
   if (key === 'drawMode') return MODE[Number(v)] ?? s;
   if (key === 'policy') return POLICY[Number(v)] ?? s;
-  if ((key === 'from' || key === 'to' || key === 'status') && action === 'ACTIVITY_STATUS_CHANGE') return ACT_STATUS[Number(v)] ?? s;
+  if ((key === 'from' || key === 'to' || key === 'status') && action === 'ACTIVITY_STATUS_CHANGE') return ACTIVITY_STATUS[Number(v)] ?? s;
   if (key === 'status' && action.startsWith('WIN_')) return CLAIM_LABEL[Number(v)] ?? s;
   if (key === 'role' || key === 'code') return PERMISSION_LABELS[s as keyof typeof PERMISSION_LABELS] ?? s;
   return s;

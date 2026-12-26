@@ -1,0 +1,4 @@
+/* 十个步骤要在 1024px 宽的窗口里排成一行：让每步按可用宽度均分。 */
+.wizard-steps .ant-steps-item { min-width: 0; flex: 1 1 0; }
+.wizard-steps .ant-steps-item .ant-steps-item-content { width: auto; }
+.wizard-steps .ant-steps-item .ant-steps-item-title { font-size: 12px; padding-inline-end: 0; white-space: nowrap; }

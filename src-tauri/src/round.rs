@@ -64,11 +64,6 @@ pub fn round_list(
 }
 
 #[tauri::command]
-pub fn round_get(state: State<'_, AppState>, token: String, id: i64) -> ApiResponse<RoundView> {
-    r::round_get(&state, &token, id, now_ms())
-}
-
-#[tauri::command]
 pub fn round_upsert(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -190,31 +185,17 @@ pub fn fairness_verify(
     r::fairness_verify(&state, &token, round_id, now_ms())
 }
 
-/// 打开/聚焦大屏或预览窗口（§10.2-F）。失败返回 E6003，前端据此切“单窗口模式”（D8）。
+/// 打开/聚焦大屏窗口（§10.2-F）。失败返回 E6003，前端据此切“单窗口模式”（D8）。
 /// 大屏窗口不持有令牌：数据由管理端窗口经 `display://cfg` 事件推送。
 /// 大屏优先放到第二块屏幕，并以无标题栏全屏打开（窗口内按 Esc / F11 切换）。
 /// 必须是 async：Windows 上在同步命令里创建窗口会死锁。
 #[tauri::command]
-pub async fn window_open(
-    app: AppHandle,
-    token: String,
-    kind: String,
-    activity_id: i64,
-) -> ApiResponse<()> {
+pub async fn window_open(app: AppHandle, token: String, activity_id: i64) -> ApiResponse<()> {
     let denied = r::require_control(&app.state::<AppState>(), &token, now_ms());
     if !denied.is_ok() {
         return denied;
     }
-    let (label, title) = match kind.as_str() {
-        "display" => ("display", "Lottery-RS 大屏"),
-        "preview" => ("preview", "Lottery-RS 预览"),
-        _ => {
-            return ApiResponse::err(&lottery_core::CoreError::with_msg(
-                lottery_core::ErrorCode::InvalidParam,
-                "窗口类型只能是 大屏 或 预览。",
-            ))
-        }
-    };
+    let (label, title) = ("display", "Lottery-RS 大屏");
     if let Some(w) = app.get_webview_window(label) {
         let _ = w.unminimize();
         let _ = w.set_focus();

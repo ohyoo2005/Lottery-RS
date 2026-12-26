@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Input, Modal, Popconfirm, Select, Space, Statistic, Table, Tag, message } from 'antd';
+import dayjs from 'dayjs';
+import { Button, Card, Input, Popconfirm, Select, Space, Statistic, Table, Tag, message } from 'antd';
 import { activityPage, type Activity } from '../api/prep';
 import * as ops from '../api/ops';
 import { CLAIM_LABEL, type RecordFilter, type Stats, type WinRecord } from '../api/ops';
@@ -8,14 +9,16 @@ import { dateStamp, downloadBase64 } from '../utils/files';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import SearchBox from '../components/SearchBox';
 import { serverPager } from '../utils/pagination';
-import { cleanClaimCode, cleanMultiline, cleanText } from '../utils/validators';
+import { cleanClaimCode, cleanText } from '../utils/validators';
+import { askReason } from '../utils/askReason';
+import { exportFairnessReport } from '../utils/report';
 
 const COLOR = ['gold', 'green', 'default', 'red'];
 
 /** 中奖核验与台账：扫码枪（确认码精确查询）→ 核销；弃奖/作废需理由；导出台账与未领取清单。 */
-export default function Records() {
+export default function Records({ activityId }: { activityId?: number } = {}) {
   const [acts, setActs] = useState<Activity[]>([]);
-  const [filter, setFilter] = useState<RecordFilter>({});
+  const [filter, setFilter] = useState<RecordFilter>({ activityId });
   const [stats, setStats] = useState<Stats | null>(null);
   const [scan, setScan] = useState('');
   const [hit, setHit] = useState<WinRecord[] | null>(null);
@@ -28,8 +31,8 @@ export default function Records() {
     setStats(await ops.recordStats(filter.activityId));
   };
   useEffect(() => {
-    activityPage(undefined, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError);
-  }, []);
+    if (activityId === undefined) activityPage(undefined, undefined, 1, 100).then((p) => setActs(p.items)).catch(showError);
+  }, [activityId]);
   useEffect(() => {
     ops.recordStats(filter.activityId).then(setStats).catch(showError);
   }, [filter.activityId]);
@@ -59,22 +62,8 @@ export default function Records() {
     }
   };
 
-  const ask = (title: string, fn: (reason: string) => Promise<unknown>) => {
-    let reason = '';
-    Modal.confirm({
-      title,
-      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = cleanMultiline(e.target.value))} />,
-      okText: '确定',
-      cancelText: '取消',
-      onOk: async () => {
-        if (!reason.trim()) {
-          message.error('请填写理由后再确定。');
-          return Promise.reject(new Error('empty'));
-        }
-        await act(() => fn(reason), '已完成。', refresh);
-      },
-    });
-  };
+  const ask = (title: string, fn: (reason: string) => Promise<unknown>) =>
+    askReason({ title, onOk: (reason) => act(() => fn(reason), '已完成。', refresh) });
 
   const exportLedger = async (unclaimed: boolean) => {
     if (!filter.activityId) return message.warning('请先选择活动。');
@@ -84,13 +73,7 @@ export default function Records() {
     });
   };
 
-  const exportReport = async () => {
-    if (!filter.activityId) return message.warning('请先选择活动。');
-    await act(async () => {
-      const f = await ops.fairnessReport(filter.activityId as number);
-      downloadBase64(f.dataBase64, f.mime, `公平性报告-${dateStamp()}.html`);
-    });
-  };
+  const exportReport = () => filter.activityId ? void exportFairnessReport(filter.activityId) : void message.warning('请先选择活动。');
 
   const rowActions = (r: WinRecord) => (
     <Space>
@@ -103,12 +86,12 @@ export default function Records() {
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Space wrap>
-        <Select allowClear style={{ width: 240 }} placeholder="全部活动" value={filter.activityId} onChange={(v) => setFilter({ ...filter, activityId: v })} options={acts.map((a) => ({ value: a.id, label: a.name }))} />
+        {activityId === undefined && <Select allowClear style={{ width: 240 }} placeholder="全部活动" value={filter.activityId} onChange={(v) => setFilter({ ...filter, activityId: v })} options={acts.map((a) => ({ value: a.id, label: a.name }))} />}
         <Select allowClear style={{ width: 140 }} placeholder="全部状态" value={filter.claimStatus} onChange={(v) => setFilter({ ...filter, claimStatus: v })} options={CLAIM_LABEL.map((l, i) => ({ value: i, label: l }))} />
         <SearchBox style={{ width: 240 }} placeholder="姓名 / 工号 / 确认码" onSearch={(v) => { list.setPage(1); setFilter({ ...filter, keyword: v }); }} />
         <Button onClick={() => void exportLedger(false)}>导出台账</Button>
         <Button onClick={() => void exportLedger(true)}>导出未领取清单</Button>
-        <Button onClick={() => void exportReport()}>导出公平性报告</Button>
+        <Button onClick={exportReport}>导出公平性报告</Button>
       </Space>
       {stats && (
         <Space size={32}>
@@ -134,7 +117,7 @@ export default function Records() {
                   <b>{r.name}</b><span>{r.department} · {r.staffNo}</span><span>{r.prizeName}</span>
                   <Tag color={COLOR[r.claimStatus]}>{CLAIM_LABEL[r.claimStatus]}</Tag>
                   {r.claimStatus === 0 && <Popconfirm title="确认核销？" onConfirm={() => void claim([r.id])}><Button type="primary" size="small">核销</Button></Popconfirm>}
-                  {r.claimStatus === 1 && <span>已于核销，核验人：{r.claimOperator}</span>}
+                  {r.claimStatus === 1 && <span>已于 {dayjs(r.claimedAt).format('MM-DD HH:mm')} 核销，核验人：{r.claimOperator}</span>}
                 </Space>
               ))}
             </div>
@@ -150,7 +133,7 @@ export default function Records() {
         columns={[
           { title: '轮次', dataIndex: 'roundName' },
           { title: '奖项', dataIndex: 'prizeName' },
-          { title: '姓名', dataIndex: 'name', render: (v: string, r) => <>{v}{r.isFixed && <Tag color="purple" style={{ marginLeft: 6 }}>内定</Tag>}</> },
+          { title: '姓名', dataIndex: 'name' },
           { title: '部门', dataIndex: 'department' },
           { title: '工号', dataIndex: 'staffNo' },
           { title: '确认码', dataIndex: 'claimCode' },

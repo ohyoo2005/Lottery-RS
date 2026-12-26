@@ -13,8 +13,8 @@ const Display = lazy(() => import('./pages/Display'));
 
 /** 启动流程：读取启动信息 → (首次运行凭据) → (恢复码) → 登录 → (强制改密) → 主页。 */
 export default function App() {
-  // 大屏/预览窗口：不走登录流程，数据由管理端事件推送
-  if (window.location.hash.startsWith('#/display') || window.location.hash.startsWith('#/preview')) {
+  // 大屏窗口：不走登录流程，数据由管理端事件推送
+  if (window.location.hash.startsWith('#/display')) {
     return <Suspense fallback={<Spin style={{ display: 'block', margin: '30vh auto' }} />}><Display /></Suspense>;
   }
   return (

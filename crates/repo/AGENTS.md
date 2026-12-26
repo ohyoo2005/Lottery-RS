@@ -20,7 +20,7 @@
 | `game` | 抽奖品：开场/上场抽取/结束/作废/复算（迁移 V5 三张表）；中奖记录仍写 `win_record` |
 | `win` / `report` / `auditq` / `audit` | 核销与弃奖、台账与公平性报告、审计查询与链校验 |
 | `backup` / `sys` | 备份/镜像、自愈、健康检查、重置 |
-| `pii` / `dbview` / `legacy` | 匿名化与保留期、只读数据浏览、v1.4.1 迁移（预检必须回滚） |
+| `pii` / `dbview` / `legacy` | 匿名化与保留期、只读数据浏览（不含抽奖规则表与内定列）、v1.4.1 迁移（预检必须回滚） |
 | `chaos_tests` / `lifecycle_tests` | 崩溃矩阵（含真实 SIGKILL 子进程）、全链路闭环 |
 
 ## 约定
@@ -28,7 +28,8 @@
 - 名额语义只走 `round::quota_left`。抽取只在 `round::draw` 内落库，改抽取逻辑须同步 `replay`。
 - 恢复/重置前先做保护性备份；`data_reset` 不清审计，有轮次开奖中/待确认时拒绝。
 - 认证业务失败（密码错、锁定）也要 COMMIT 计数与审计；对外不区分“用户不存在”和“密码错误”。
-- repo 结构体直接 `Serialize/Deserialize`（camelCase）作为 DTO。
+- repo 结构体直接 `Serialize/Deserialize`（camelCase）作为 DTO；内定相关字段 `serde(skip)`，不下发界面。
+- 参数/状态错误用 `common::invalid` / `common::conflict`，不要在模块里另写。
 - 测试用 `open_in_memory()`；故意改 `audit_log` 的行标 `redline-ok`；`docs/testdata/` 样例被测试读取，改校验规则时同步 `scripts/gen_testdata.py`。
 - 内定规则要求人员在 `activity_member`；`ensure_fixed_reachable` 在冻结与开始时拒绝抽不到的情况；本奖项已兑现的内定不再重复指定（`draw_event.fixedCandidates` 记录实际参与的名单，复算沿用）。
 - 抽奖品算法变更须升 `GAME_ALGO_VER`；`game_hash` 改动即破坏历史复算。新增引用人员或轮次的表时，同步 `sys::data_reset` 与 `participant::purge`。

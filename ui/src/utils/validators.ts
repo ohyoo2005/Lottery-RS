@@ -48,7 +48,6 @@ export function cleanPhone(v: string | undefined): string {
 export const required = (label: string) => ({ required: true, whitespace: true, message: `请填写${label}` });
 export const staffNoRules = [required('工号'), { pattern: RE.staffNo, message: '工号只能用字母、数字和 _ - .，最长 32 位' }];
 export const phoneRules = [{ pattern: RE.phone, message: '请输入 1 开头的 11 位大陆手机号' }];
-export const usernameRules = [required('账号'), { pattern: RE.username, message: '账号为 3–32 位字母、数字或下划线' }];
 export const tagRules = [{
   validator: (_: unknown, v: string[] | undefined) =>
     (v ?? []).length > 10 || (v ?? []).some((t) => t.length > 20 || t !== cleanText(t))

@@ -43,7 +43,6 @@ pub struct WinRecord {
     pub claim_operator: Option<String>,
     pub forfeit_reason: Option<String>,
     pub void_reason: Option<String>,
-    pub is_fixed: bool,
     pub draw_time: i64,
 }
 
@@ -85,7 +84,7 @@ pub struct Stats {
 
 const SEL: &str = "SELECT w.id, w.round_id, r.name, w.activity_id, w.prize_name, w.staff_no, w.name, w.department,
     w.seq, w.claim_code, w.claim_status, w.claimed_at, w.claim_operator, w.forfeit_reason, w.void_reason,
-    w.is_fixed, w.draw_time
+    w.draw_time
   FROM win_record w JOIN draw_round r ON r.id=w.round_id";
 
 fn map(r: &rusqlite::Row<'_>) -> rusqlite::Result<WinRecord> {
@@ -105,8 +104,7 @@ fn map(r: &rusqlite::Row<'_>) -> rusqlite::Result<WinRecord> {
         claim_operator: r.get(12)?,
         forfeit_reason: r.get(13)?,
         void_reason: r.get(14)?,
-        is_fixed: r.get::<_, i64>(15)? == 1,
-        draw_time: r.get(16)?,
+        draw_time: r.get(15)?,
     })
 }
 
@@ -430,7 +428,8 @@ pub fn void(conn: &mut Connection, who: Actor<'_>, id: i64, reason: &str, now: i
     tx.commit().map_err(dberr)
 }
 
-/// 台账导出：`unclaimed_only` 时只导出待领取 + 已弃奖（R7 未领取清单）。不含手机号。
+/// 台账导出：`unclaimed_only` 时只导出待领取 + 已弃奖（R7 未领取清单）。不含手机号；
+/// 台账会打印、传阅，也不带内定标记（披露以公平性报告与审计链为准，红线 F3）。
 pub fn export_ledger(
     conn: &mut Connection,
     who: Actor<'_>,
@@ -471,7 +470,6 @@ pub fn export_ledger(
                     .clone()
                     .or_else(|| r.void_reason.clone())
                     .unwrap_or_default(),
-                if r.is_fixed { "是" } else { "否" }.to_string(),
             ]
         })
         .collect();
@@ -492,7 +490,6 @@ pub fn export_ledger(
             "核销时间(毫秒时间戳)",
             "核验人",
             "弃奖/作废理由",
-            "内定",
         ],
         &rows,
         None,

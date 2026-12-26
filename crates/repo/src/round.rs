@@ -3,21 +3,17 @@
 //! 红线：
 //! - F1 冻结时固化名单池并生成种子，只公示 `seed_hash`；种子在轮次 `pending_confirm` 之后才可读出；
 //! - F2 结果在事务内由引擎确定，动画只是表演；
-//! - F3 内定人员在 `win_record.is_fixed` 与 draw_event 载荷中显式标记；
+//! - F3 内定人员在 `win_record.is_fixed` 与 draw_event 载荷中显式标记（不下发界面，由公平性报告披露）；
 //! - F4 所有写操作 `BEGIN IMMEDIATE`；
 //! - A2 审计与事件载荷不含手机号。
 
-use crate::common::{audit_tx, begin, dberr, Actor, R};
+use crate::common::{audit_tx, begin, dberr, invalid, Actor, R};
 use lottery_core::activity::{is_editable, ACT_ACTIVE, RULE_BAN, RULE_FIXED};
 use lottery_core::draw::*;
 use lottery_core::{CoreError, ErrorCode};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-
-fn invalid(msg: impl Into<String>) -> CoreError {
-    CoreError::with_msg(ErrorCode::InvalidParam, msg)
-}
 
 // ───────── DTO ─────────
 
@@ -83,6 +79,8 @@ pub struct WinnerView {
     pub prize_name: String,
     pub claim_code: String,
     pub claim_status: i64,
+    /// 不下发给界面：中奖名单可能投给观众看（披露走公平性报告，红线 F3）。
+    #[serde(skip)]
     pub is_fixed: bool,
     pub draw_time: i64,
 }
@@ -106,6 +104,8 @@ pub struct EventView {
     pub ts: i64,
     pub actor: String,
     pub kind: String,
+    /// 过程快照（含内定明细），只供复算与审计，不下发给界面。
+    #[serde(skip)]
     pub payload: Value,
 }
 
