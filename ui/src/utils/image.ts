@@ -1,7 +1,5 @@
 // 图片压缩：头像/奖项图标 ≤ 64KB（设计文档 FR-03，后端只做边界校验）。
 
-export const MAX_IMAGE_BYTES = 64 * 1024;
-
 /** 读取并压缩为 JPEG：最长边缩到 256px，质量逐级下降直到 ≤ 60KB。 */
 export async function compressImage(file: File): Promise<ArrayBuffer> {
   if (!file.type.startsWith('image/')) throw new Error('请选择图片文件（JPG 或 PNG）。');

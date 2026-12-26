@@ -1,6 +1,6 @@
 //! 支撑数据仓储：字典 / 敏感词 / 帮助文章（设计文档 §10.2-K）。
 
-use crate::common::{audit_tx, begin, dberr, Actor, Page, PageReq, R};
+use crate::common::{audit_tx, begin, conflict, dberr, Actor, Page, PageReq, R};
 use lottery_core::roster::{field_error, like_escape};
 use lottery_core::sanitize::sanitize_html;
 use lottery_core::{CoreError, ErrorCode};
@@ -20,10 +20,6 @@ pub fn enabled_words(conn: &Connection) -> R<Vec<String>> {
         .collect::<rusqlite::Result<Vec<String>>>()
         .map_err(dberr)?;
     Ok(v)
-}
-
-fn conflict(msg: &str) -> CoreError {
-    CoreError::with_msg(ErrorCode::StateConflict, msg)
 }
 
 fn is_unique_violation(e: &rusqlite::Error) -> bool {
@@ -151,7 +147,7 @@ pub fn dict_delete(conn: &mut Connection, who: Actor<'_>, id: i64, now: i64) -> 
                 )
                 .map_err(dberr)?;
             if used > 0 {
-                return Err(conflict(&format!(
+                return Err(conflict(format!(
                     "仍有 {used} 位人员使用该类型，请先修改他们的类型，或改为“停用”。"
                 )));
             }

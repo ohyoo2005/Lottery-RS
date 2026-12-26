@@ -1,6 +1,6 @@
 # src-tauri · Tauri 应用壳
 
-**职责**：窗口（管理端/大屏/预览，§7.2）、生命周期、系统能力、托盘、命令注册。**不放业务逻辑。**
+**职责**：窗口（管理端/大屏，§7.2）、生命周期、系统能力、托盘、命令注册。**不放业务逻辑。**
 
 ## 硬约束
 - `capabilities/` 最小权限：当前仅 `core:default`；需要文件对话框、窗口控制等再按需追加，并在 `worklog.md` 记录理由。
@@ -19,10 +19,9 @@
 
 ## 约定
 - 命令体只转发；`token` 由前端传入，`now` 由壳层注入。事件仅在事务成功后广播。
-- 大屏/预览窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。创建窗口用异步命令（Windows 同步创建可能死锁）。
+- 大屏窗口不持有令牌；新增窗口须同步 `capabilities/default.json`。创建窗口用异步命令（Windows 同步创建可能死锁）。
 - `round_confirm` 提交后才触发自动备份，失败只发 `system://degraded`，不得回滚已确认轮次。
 - panic hook 只记文件名与行列号。
 
-## 0.3.0
-- `display_monitors` 返回屏幕数（镜像算一块）；`window_open("display")` 放到管理窗口不在的那块屏幕。
+- `display_monitors` 返回屏幕数（镜像算一块）；`window_open` 只开大屏窗口，放到管理窗口不在的那块屏幕。
 - `game_*`、`honor_roll` 在 `src/game.rs`，只转发；盘面变化广播 `draw://state`，榜单由管理窗口经 `display://board` 推送。

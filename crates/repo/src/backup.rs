@@ -31,7 +31,7 @@ pub const ST_NORMAL: i64 = 1;
 pub const ST_EXPIRED: i64 = 2;
 
 /// D2：磁盘剩余低于此值（500MB）阻断写。
-pub const MIN_FREE_BYTES: u64 = 500 * 1024 * 1024;
+pub use lottery_core::constants::MIN_FREE_DISK_BYTES as MIN_FREE_BYTES;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

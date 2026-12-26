@@ -4,7 +4,7 @@
 //! keyring 不可用 / 缺失 / 不匹配且库内已有加密数据 → 进入“需要恢复码”流程（E5003）。
 //! 首次运行生成主密钥与恢复码，恢复码**只返回一次**，库内仅存其包裹后的密文。
 
-use crate::error::Error;
+use crate::common::dberr;
 use lottery_core::crypto::{
     generate_master_key, key_check, new_recovery_code, unwrap_master_key, wrap_master_key,
     MasterKey,
@@ -28,10 +28,6 @@ pub enum KeyOutcome {
     },
     /// 库内已有加密数据但拿不到正确密钥：必须让用户输入恢复码（E5003）。
     NeedRecovery { keyring_degraded: bool },
-}
-
-fn dberr(e: rusqlite::Error) -> CoreError {
-    Error::from(e).into()
 }
 
 fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>, CoreError> {

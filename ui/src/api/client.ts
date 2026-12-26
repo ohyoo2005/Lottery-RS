@@ -22,10 +22,6 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
   }
 }
 
-export interface Hello {
-  name: string;
-  version: string;
-}
 
 export interface User {
   id: number;
@@ -57,7 +53,6 @@ export interface BootInfo {
   firstRun: FirstRun | null;
 }
 
-export const appHello = () => call<Hello>('app_hello_cmd');
 export const appBootInfo = () => call<BootInfo>('app_boot_info');
 export const appAckFirstRun = () => call<null>('app_ack_first_run');
 export const keyRecover = (code: string) => call<null>('key_recover', { code });
@@ -65,6 +60,5 @@ export const keyRecover = (code: string) => call<null>('key_recover', { code });
 export const authLogin = (username: string, password: string) =>
   call<LoginResult>('auth_login', { args: { username, password, windowKind: 'admin' } });
 export const authLogout = (token: string) => call<null>('auth_logout', { token });
-export const authMe = (token: string) => call<Me>('auth_me', { token });
 export const authChangePassword = (token: string, old: string, next: string) =>
   call<LoginResult>('auth_change_password', { token, old, new: next });

@@ -5,6 +5,7 @@
 
 use crate::auth_cmds::AppState;
 use crate::envelope::ApiResponse;
+use crate::guard::actor;
 use crate::guard::{authorize, lock_db, permission_denied, run, Access};
 use data_encoding::BASE64;
 use lottery_core::activity::Action;
@@ -15,7 +16,7 @@ use lottery_repo::activity::{
     self as act, ActivityDetail, ActivityReq, ActivityView, BindReq, PoolMember, StatusChange,
 };
 use lottery_repo::auth::SessionCtx;
-use lottery_repo::common::{Actor, Page, PageReq};
+use lottery_repo::common::{Page, PageReq};
 use lottery_repo::participant::{
     self as pt, Filter, ImportOptions, ImportReport, ParticipantView, UpsertReq,
 };
@@ -61,13 +62,6 @@ fn decode(b64: &str) -> R<Vec<u8>> {
             "上传的文件内容无法识别，请重新选择文件。",
         )
     })
-}
-
-fn actor(ctx: &SessionCtx) -> Actor<'_> {
-    Actor {
-        id: ctx.user.id,
-        username: &ctx.user.username,
-    }
 }
 
 fn master_key(state: &AppState) -> R<Option<MasterKey>> {
@@ -127,17 +121,6 @@ pub fn participant_page(
 ) -> ApiResponse<Page<ParticipantView>> {
     read(s, token, Access::Perm("participant:manage"), now, |c, _| {
         pt::page(c, &filter, PageReq { page, size })
-    })
-}
-
-pub fn participant_get(
-    s: &AppState,
-    token: &str,
-    id: i64,
-    now: i64,
-) -> ApiResponse<ParticipantView> {
-    read(s, token, Access::Perm("participant:manage"), now, |c, _| {
-        pt::get(c, id)
     })
 }
 

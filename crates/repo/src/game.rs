@@ -4,7 +4,7 @@
 //! 事后可按种子复算。中奖记录写入 `win_record`，每个奖项用一个 `kind=2` 的轮次做容器，领奖与台账沿用原流程。
 //! 本玩法不支持内定。
 
-use crate::common::{audit_tx, begin, dberr, Actor, R};
+use crate::common::{audit_tx, begin, conflict, dberr, invalid, Actor, R};
 use crate::round::{
     open_seed, push_event, remaining, require_active, seal_seed, unique_claim_code,
 };
@@ -92,13 +92,6 @@ pub struct GameCheck {
     pub note: String,
 }
 
-fn invalid(msg: &str) -> CoreError {
-    CoreError::with_msg(ErrorCode::InvalidParam, msg)
-}
-fn conflict(msg: &str) -> CoreError {
-    CoreError::with_msg(ErrorCode::StateConflict, msg)
-}
-
 /// 开场：生成全部签并公示哈希。开场即生效，不设草稿。
 pub fn open(conn: &mut Connection, who: Actor<'_>, req: &OpenReq, now: i64) -> R<i64> {
     let name = req.name.trim();
@@ -149,7 +142,7 @@ pub fn open(conn: &mut Connection, who: Actor<'_>, req: &OpenReq, now: i64) -> R
             )
             .map_err(dberr)?;
         if used > 0 {
-            return Err(conflict(&format!(
+            return Err(conflict(format!(
                 "“{prize_name}”已经建过轮次，请只选还没建过轮次的奖项。"
             )));
         }
@@ -161,7 +154,7 @@ pub fn open(conn: &mut Connection, who: Actor<'_>, req: &OpenReq, now: i64) -> R
             )
             .map_err(dberr)?;
         if fixed > 0 {
-            return Err(conflict(&format!(
+            return Err(conflict(format!(
                 "“{prize_name}”设置了指定中奖人，“抽奖品”不支持指定中奖。请删除该规则，或改用抽人轮次。"
             )));
         }

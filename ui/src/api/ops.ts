@@ -24,7 +24,6 @@ export interface WinRecord {
   claimOperator: string | null;
   forfeitReason: string | null;
   voidReason: string | null;
-  isFixed: boolean;
   drawTime: number;
 }
 export interface RecordFilter {

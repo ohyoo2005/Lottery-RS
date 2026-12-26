@@ -124,16 +124,6 @@ pub fn legacy_derive_key(passphrase: &str, salt: &[u8], iterations: u32) -> Mast
     key
 }
 
-/// 单条解密（派生一次密钥）。批量迁移请先 [`legacy_derive_key`] 再循环解密。
-pub fn legacy_decrypt_phone(
-    passphrase: &str,
-    salt: &[u8],
-    iterations: u32,
-    blob: &[u8],
-) -> Result<String, CoreError> {
-    decrypt_phone(&legacy_derive_key(passphrase, salt, iterations), blob)
-}
-
 // ---------------------------------------------------------------- 恢复码
 
 /// 生成恢复码（32 个 base32 字符，首次启动强制展示一次）。

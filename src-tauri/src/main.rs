@@ -11,9 +11,9 @@ mod round;
 mod stage;
 mod window;
 
-use lottery_ipc::auth_cmds::{LoginArgs, LoginDto, MeDto};
+use lottery_ipc::auth_cmds::{LoginArgs, LoginDto};
 use lottery_ipc::boot::BootInfo;
-use lottery_ipc::{app_hello, auth_cmds, boot, ApiResponse, AppState, HelloDto};
+use lottery_ipc::{auth_cmds, boot, ApiResponse, AppState};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
 
@@ -26,11 +26,6 @@ fn now_ms() -> i64 {
 }
 
 // ---- 命令只做转发：业务逻辑全部在 core / repo（红线：ipc 与壳层禁止业务逻辑）----
-
-#[tauri::command]
-fn app_hello_cmd() -> ApiResponse<HelloDto> {
-    app_hello()
-}
 
 #[tauri::command]
 fn app_boot_info(state: State<'_, AppState>) -> ApiResponse<BootInfo> {
@@ -55,11 +50,6 @@ fn auth_login(state: State<'_, AppState>, args: LoginArgs) -> ApiResponse<LoginD
 #[tauri::command]
 fn auth_logout(state: State<'_, AppState>, token: String) -> ApiResponse<()> {
     auth_cmds::auth_logout(&state, &token, now_ms())
-}
-
-#[tauri::command]
-fn auth_me(state: State<'_, AppState>, token: String) -> ApiResponse<MeDto> {
-    auth_cmds::auth_me(&state, &token, now_ms())
 }
 
 #[tauri::command]
@@ -241,7 +231,6 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            app_hello_cmd,
             save_file,
             pick_folder,
             ops::sys_alerts,
@@ -251,7 +240,6 @@ fn main() {
             key_recover,
             auth_login,
             auth_logout,
-            auth_me,
             auth_change_password,
             ops::win_search,
             ops::record_page,
@@ -300,7 +288,6 @@ fn main() {
             game::honor_roll,
             round::history_activities,
             round::round_list,
-            round::round_get,
             round::round_upsert,
             round::round_delete,
             round::round_freeze,
@@ -331,7 +318,6 @@ fn main() {
             stage::client_log,
             stage::diag_export,
             prep::participant_page,
-            prep::participant_get,
             prep::participant_upsert,
             prep::participant_soft_delete,
             prep::participant_restore,

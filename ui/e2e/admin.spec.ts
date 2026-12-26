@@ -15,7 +15,7 @@ test('全部菜单带图标且都能打开，没有脚本错误（问题三、�
   await login(page);
   const items = page.getByRole('menuitem');
   const count = await items.count();
-  expect(count).toBe(17);
+  expect(count).toBe(16);
   for (let i = 0; i < count; i += 1) {
     await expect(items.nth(i).locator('.anticon')).toBeVisible();
     await items.nth(i).click();
@@ -42,7 +42,7 @@ test('首页：健康状态定时刷新并显示更新时间，可进入向导�
   await expect(page.getByText('第 1 步：导入名单')).toBeVisible();
 });
 
-test('向导八步在一页内走完', async ({ page }) => {
+test('向导十步在一页内走完，含核验与回看', async ({ page }) => {
   await mockTauri(page);
   await login(page);
   await openMenu(page, '抽奖配置');
@@ -57,6 +57,15 @@ test('向导八步在一页内走完', async ({ page }) => {
   await expect(page.getByRole('button', { name: '本屏全屏放映' })).toBeVisible();
   await expect(page.getByTestId('draw-guide')).toContainText('“第一轮”名单池已冻结');
   await shot(page, 'wizard-draw');
+  await page.getByRole('button', { name: '下一步' }).click();
+  await expect(page.getByText('第 9 步：中奖核验')).toBeVisible();
+  await expect(page.getByRole('button', { name: '导出台账' })).toBeVisible();
+  await expect(page.getByText('全部活动')).toHaveCount(0);
+  await shot(page, 'wizard-records');
+  await page.getByRole('button', { name: '下一步' }).click();
+  await expect(page.getByText('第 10 步：抽奖回看')).toBeVisible();
+  await expect(page.getByText('请先选择轮次')).toBeVisible();
+  await shot(page, 'wizard-history');
 });
 
 test('新增人员：手机号与工号有类型、长度和格式限制（问题十）', async ({ page }) => {
@@ -82,14 +91,35 @@ test('新增人员：手机号与工号有类型、长度和格式限制（问�
   await expect.poll(async () => (await callsOf(page, 'participant_upsert')).length).toBe(1);
 });
 
-test('现场登记成功后有提示（问题十一）', async ({ page }) => {
+test('临时来人在控制台登记，直接进本活动名单', async ({ page }) => {
   await mockTauri(page);
   await login(page);
-  await openMenu(page, '现场登记');
-  await page.getByLabel(/工号/).fill('E100');
-  await page.getByLabel('姓名').fill('李四');
-  await page.getByRole('button', { name: /登记/ }).click();
-  await expect(page.getByText('添加成功，可在“名单管理”中查看。')).toBeVisible();
+  await openMenu(page, '抽奖控制台');
+  await page.getByRole('button', { name: '临时来人登记' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/工号/).fill('E100');
+  await dialog.getByLabel('姓名').fill('李四');
+  await shot(page, 'register');
+  await dialog.getByRole('button', { name: /登记并加入本活动/ }).click();
+  await expect(dialog.getByText('E100 · 李四')).toBeVisible();
+  expect(await callsOf(page, 'activity_pool_add')).toHaveLength(1);
+  await expect(dialog.getByLabel(/工号/)).toBeFocused();
+});
+
+test('内定名单默认不显示，打开高级设置才列出', async ({ page }) => {
+  await mockTauri(page, {
+    prize_rule_list: [{ id: 1, activityId: 1, prizeId: 1, prizeName: '一等奖', participantId: 1, staffNo: 'E001', name: '某内定员工', ruleType: 1, reason: '长期服务', createdBy: 'admin', createdAt: 0 }],
+  });
+  await login(page);
+  await openMenu(page, '活动管理');
+  await page.getByText('配置', { exact: true }).first().click();
+  await page.getByRole('tab', { name: '策略' }).click();
+  await expect(page.getByRole('button', { name: '高级设置' })).toBeVisible();
+  await expect(page.getByText('某内定员工')).toHaveCount(0);
+  await expect(page.getByText('内定', { exact: false })).toHaveCount(0);
+  await shot(page, 'rules');
+  await page.getByRole('button', { name: '高级设置' }).click();
+  await expect(page.getByText(/某内定员工/)).toBeVisible();
 });
 
 test('审计日志显示中文（问题五）', async ({ page }) => {
@@ -161,4 +191,16 @@ test('系统故障给出错误编号并记录现场（问题十四）', async ({
   const logs = await callsOf(page, 'client_log');
   expect(logs.length).toBeGreaterThan(0);
   expect(logs[0]?.cmd).toBe('prize_page');
+});
+
+test('向导步骤条在小窗口里不溢出', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockTauri(page);
+  await login(page);
+  await openMenu(page, '抽奖配置');
+  const last = page.locator('.wizard-steps .ant-steps-item').last();
+  await expect(last).toBeVisible();
+  const box = await last.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024);
+  await shot(page, 'wizard-narrow');
 });

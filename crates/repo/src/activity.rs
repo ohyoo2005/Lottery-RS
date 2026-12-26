@@ -1,6 +1,6 @@
 //! 活动仓储（§10.2-C/D）：活动 CRUD、奖项绑定、名单池、状态迁移、样式配置。
 
-use crate::common::{audit_tx, begin, dberr, Actor, Page, PageReq, R};
+use crate::common::{audit_tx, begin, conflict, dberr, Actor, Page, PageReq, R};
 use lottery_core::activity::{
     is_editable, next_status, validate_activity, Action, ACT_ACTIVE, ACT_ARCHIVED, ACT_DRAFT,
 };
@@ -13,10 +13,6 @@ use serde_json::{json, Value};
 
 const MAX_QTY: i64 = 100_000;
 const MAX_STYLE_BYTES: usize = 64 * 1024;
-
-fn conflict(msg: impl Into<String>) -> CoreError {
-    CoreError::with_msg(ErrorCode::StateConflict, msg)
-}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

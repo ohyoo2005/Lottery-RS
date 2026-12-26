@@ -7,21 +7,13 @@
 //! - 重置密码由系统生成随机初始密码，仅返回一次，目标账号下次登录强制改密；
 //! - 审计不记录密码。
 
-use crate::common::{audit_tx, begin, dberr, Actor, R};
+use crate::common::{audit_tx, begin, conflict, dberr, invalid, Actor, R};
 use lottery_core::password::{generate_initial_password, hash_password};
 use lottery_core::permission::{has_permission, is_valid_permission};
 use lottery_core::{CoreError, ErrorCode};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-
-fn conflict(msg: &str) -> CoreError {
-    CoreError::with_msg(ErrorCode::StateConflict, msg)
-}
-
-fn invalid(msg: &str) -> CoreError {
-    CoreError::with_msg(ErrorCode::InvalidParam, msg)
-}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -30,4 +30,4 @@
 每条 API 至少覆盖正常、权限拒绝（E1003）、会话失效（E1002）（设计文档 §19.4）。
 - `stage_view_set` 是唯一允许 `lottery:draw` 写设置的命令，只能改两个大屏显示开关。
 
-- 0.3.0：`game_open/turn/close/void` 需 `lottery:draw`（开场与抽取另过磁盘守卫）；`game_latest/candidates`、`honor_roll` 需 `lottery:control`。
+- `game_open/turn/close/void` 需 `lottery:draw`（开场与抽取另过磁盘守卫）；`game_latest/candidates`、`honor_roll` 需 `lottery:control`。

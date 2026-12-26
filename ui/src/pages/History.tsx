@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Button, Card, Empty, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Select, Space, Table, Typography } from 'antd';
 import * as rd from '../api/round';
-import { fairnessReport } from '../api/ops';
-import { dateStamp, downloadBase64 } from '../utils/files';
-import { act, showError } from '../utils/useAsync';
+import { exportFairnessReport } from '../utils/report';
+import { showError } from '../utils/useAsync';
 import { clientPager } from '../utils/pagination';
 
 const EVENT_LABEL: Record<string, string> = {
@@ -13,7 +12,7 @@ const EVENT_LABEL: Record<string, string> = {
 };
 
 /** 抽奖回看（§16.1）：按轮次展示事件时间线、中奖名单与公平性复算。只读。 */
-export default function History() {
+export default function History({ activityId }: { activityId?: number } = {}) {
   const [acts, setActs] = useState<{ id: number; name: string }[]>([]);
   const [aid, setAid] = useState<number>();
   const [rounds, setRounds] = useState<rd.Round[]>([]);
@@ -21,10 +20,6 @@ export default function History() {
   const [events, setEvents] = useState<rd.DrawEvent[]>([]);
   const [winners, setWinners] = useState<rd.Winner[]>([]);
   const [report, setReport] = useState<rd.VerifyReport | null>(null);
-
-  useEffect(() => {
-    rd.historyActivities().then(setActs).catch(showError);
-  }, []);
 
   const pickActivity = (id: number) => {
     setAid(id);
@@ -40,16 +35,22 @@ export default function History() {
       .catch(showError);
   };
 
+  // 向导里活动已经选好，直接列出它的轮次
+  useEffect(() => {
+    if (activityId === undefined) rd.historyActivities().then(setActs).catch(showError);
+    else pickActivity(activityId);
+  }, [activityId]);
+
   return (
     <Space direction="vertical" style={{ width: '100%' }} size="middle">
       <Space wrap>
-        <Select placeholder="选择活动" style={{ width: 260 }} options={acts.map((a) => ({ value: a.id, label: a.name }))} onChange={pickActivity} />
+        {activityId === undefined && <Select placeholder="选择活动" style={{ width: 260 }} options={acts.map((a) => ({ value: a.id, label: a.name }))} onChange={pickActivity} />}
         <Select placeholder="选择轮次" style={{ width: 320 }} value={round?.id} onChange={pickRound}
           options={rounds.map((r) => ({ value: r.id, label: `${r.prizeName} · ${r.name}（${r.statusLabel}）` }))} />
         {round && <Button onClick={() => rd.fairnessVerify(round.id).then(setReport).catch(showError)}>复算验证</Button>}
-        {aid !== undefined && <Button onClick={() => void act(async () => { const f = await fairnessReport(aid); downloadBase64(f.dataBase64, f.mime, `公平性报告-${dateStamp()}.html`); })}>导出公平性报告</Button>}
+        {aid !== undefined && <Button onClick={() => void exportFairnessReport(aid)}>导出公平性报告</Button>}
       </Space>
-      {!round && <Empty description="请先选择活动和轮次" />}
+      {!round && <Empty description={activityId === undefined ? '请先选择活动和轮次' : '请先选择轮次'} />}
       {report && (
         <Alert showIcon type={report.ok ? 'success' : 'error'}
           message={report.ok ? (report.revealed ? '复算通过：结果与公示哈希一致' : '名单池哈希一致（种子尚未公开）') : '复算未通过，请立即停止发奖并联系维护人员'}
@@ -64,7 +65,6 @@ export default function History() {
                 { title: '工号', dataIndex: 'staffNo' },
                 { title: '姓名', dataIndex: 'name' },
                 { title: '部门', dataIndex: 'department' },
-                { title: '内定', dataIndex: 'isFixed', render: (v: boolean) => (v ? <Tag color="orange">内定</Tag> : '—') },
               ]} />
           </Card>
           <Card size="small" title="过程时间线">

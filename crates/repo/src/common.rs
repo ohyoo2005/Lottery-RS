@@ -2,7 +2,7 @@
 
 use crate::audit::{append, NewAudit};
 use crate::error::Error;
-use lottery_core::CoreError;
+use lottery_core::{CoreError, ErrorCode};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,6 +11,16 @@ pub type R<T> = Result<T, CoreError>;
 
 pub fn dberr(e: rusqlite::Error) -> CoreError {
     Error::from(e).into()
+}
+
+/// E1001：参数不合法，`msg` 要说明下一步。
+pub(crate) fn invalid(msg: impl Into<String>) -> CoreError {
+    CoreError::with_msg(ErrorCode::InvalidParam, msg)
+}
+
+/// 当前状态不允许该操作，`msg` 要说明下一步。
+pub(crate) fn conflict(msg: impl Into<String>) -> CoreError {
+    CoreError::with_msg(ErrorCode::StateConflict, msg)
 }
 
 /// 操作人（来自已校验的会话）。

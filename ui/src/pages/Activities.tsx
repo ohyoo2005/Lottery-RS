@@ -5,20 +5,20 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import {
-  activityDelete, activityGet, activityPage, activityPoolAdd, activityPoolCopy, activityPoolPage, activityPoolRemove,
+  ACTIVITY_STATUS, activityDelete, activityGet, activityPage, activityPoolAdd, activityPoolCopy, activityPoolPage, activityPoolRemove,
   activityPrizeBind, activityPrizeUnbind, activityPrizeUpdate, activitySetStatus, activityUpsert, participantPage,
   prizePage, ruleList, ruleRemove, ruleSet,
   type Activity, type ActivityDetail, type ActivityPrize, type Participant, type PoolMember, type Prize, type Rule, type StatusAction,
 } from '../api/prep';
 import StyleTab from './StyleTab';
+import { MODE_LABEL } from '../display/Stage';
+import RegisterModal from '../components/RegisterModal';
 import { can } from '../api/session';
 import { act, showError, usePagedList } from '../utils/useAsync';
 import SearchBox from '../components/SearchBox';
 import { clientPager, serverPager } from '../utils/pagination';
 import { cleanMultiline, cleanText, required } from '../utils/validators';
 
-const MODES = ['姓名滚动', '大转盘', '九宫格', '老虎机'];
-const STATUS = ['草稿', '进行中', '已暂停', '已结束', '已归档'];
 const STATUS_COLOR = ['default', 'green', 'orange', 'blue', 'purple'];
 const EDITABLE = (s: number) => s <= 2;
 
@@ -41,10 +41,10 @@ export default function Activities() {
 
   const cols: ColumnsType<Activity> = [
     { title: '活动名称', dataIndex: 'name', render: (v: string, r) => <a onClick={() => setDetail(r.id)}>{v}</a> },
-    { title: '抽奖模式', dataIndex: 'drawMode', width: 100, render: (m: number) => MODES[m] ?? m },
+    { title: '抽奖模式', dataIndex: 'drawMode', width: 100, render: (m: number) => MODE_LABEL[m] ?? m },
     { title: '奖项数', dataIndex: 'prizeCount', width: 80 },
     { title: '名单池人数', dataIndex: 'memberCount', width: 100 },
-    { title: '状态', dataIndex: 'status', width: 90, render: (s: number) => <Tag color={STATUS_COLOR[s]}>{STATUS[s]}</Tag> },
+    { title: '状态', dataIndex: 'status', width: 90, render: (s: number) => <Tag color={STATUS_COLOR[s]}>{ACTIVITY_STATUS[s]}</Tag> },
     {
       title: '操作', width: 280,
       render: (_, r) => (
@@ -113,7 +113,7 @@ export function ActivityModal({ target, onClose, onSaved }: { target: Activity |
         range: target.planStart && target.planEnd ? [dayjs(target.planStart), dayjs(target.planEnd)] : undefined }}>
         <Form.Item name="name" label="活动名称" rules={[required('活动名称')]} normalize={cleanText}><Input maxLength={60} /></Form.Item>
         <Form.Item name="description" label="活动说明" normalize={cleanMultiline}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
-        <Form.Item name="drawMode" label="抽奖模式"><Radio.Group options={MODES.map((m, i) => ({ value: i, label: m }))} /></Form.Item>
+        <Form.Item name="drawMode" label="抽奖模式"><Radio.Group options={MODE_LABEL.map((m, i) => ({ value: i, label: m }))} /></Form.Item>
         <Form.Item name="range" label="计划时间"><DatePicker.RangePicker showTime /></Form.Item>
       </Form>
     </Modal>
@@ -126,7 +126,7 @@ function ActivityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   useEffect(refresh, [refresh]);
   const editable = d ? EDITABLE(d.status) : false;
   return (
-    <Drawer open width={860} title={d ? `${d.name}（${STATUS[d.status]}）` : '活动配置'} onClose={onClose} destroyOnClose>
+    <Drawer open width={860} title={d ? `${d.name}（${ACTIVITY_STATUS[d.status]}）` : '活动配置'} onClose={onClose} destroyOnClose>
       {d && !editable && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="活动已结束或归档，配置为只读。" />}
       {d && (
         <Tabs items={[
@@ -183,6 +183,7 @@ export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable
   const [sel, setSel] = useState<number[]>([]);
   const [picking, setPicking] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [registering, setRegistering] = useState(false);
   const done = () => { setSel([]); void reload(); onChange(); };
   const cols: ColumnsType<PoolMember> = [
     { title: '工号', dataIndex: 'staffNo', width: 110 }, { title: '姓名', dataIndex: 'name' }, { title: '部门', dataIndex: 'department' },
@@ -201,6 +202,7 @@ export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable
           </Popconfirm>
         )}
         {canEdit && can('participant:manage') && <Button onClick={() => setPicking(true)}>选择人员加入</Button>}
+        {canEdit && can('participant:manage') && <Button onClick={() => setRegistering(true)}>临时来人登记</Button>}
         {canEdit && <Button onClick={() => setCopying(true)}>从其他活动复制</Button>}
         {canEdit && sel.length > 0 && (
           <Popconfirm title={`将 ${sel.length} 人移出名单池？`} okText="移出" cancelText="取消" onConfirm={() => act(() => activityPoolRemove(d.id, sel), '已移出。', done)}>
@@ -212,6 +214,7 @@ export function PoolTab({ d, editable, onChange }: { d: ActivityDetail; editable
         rowSelection={canEdit ? { selectedRowKeys: sel, onChange: (k) => setSel(k as number[]) } : undefined}
         pagination={serverPager(list, '人')} />
       {picking && <PickModal onClose={() => setPicking(false)} onPick={(ids) => act(async () => { const n = await activityPoolAdd(d.id, ids); message.success(`新增 ${n} 人。`); }, undefined, () => { setPicking(false); done(); })} />}
+      {registering && <RegisterModal activityId={d.id} onClose={() => setRegistering(false)} onAdded={done} />}
       {copying && <CopyModal toId={d.id} onClose={() => setCopying(false)} onDone={() => { setCopying(false); done(); }} />}
     </div>
   );
@@ -251,12 +254,13 @@ function CopyModal({ toId, onClose, onDone }: { toId: number; onClose: () => voi
 export function RulesTab({ d, editable }: { d: ActivityDetail; editable: boolean }) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [open, setOpen] = useState<1 | 2 | null>(null);
+  // 内定名单默认不显示：这页可能被观众看到，操作员主动打开才列出
+  const [secret, setSecret] = useState(false);
   const reload = useCallback(() => { ruleList(d.id).then(setRules).catch(showError); }, [d.id]);
   useEffect(reload, [reload]);
   const canFixed = can('strategy:fixed');
   const canBan = can('strategy:config');
   const cols: ColumnsType<Rule> = [
-    { title: '类型', dataIndex: 'ruleType', width: 100, render: (t: number) => t === 1 ? <Tag color="red">内定</Tag> : <Tag>禁止中此奖</Tag> },
     { title: '奖项', dataIndex: 'prizeName' },
     { title: '人员', render: (_, r) => `${r.name}（${r.staffNo}）` },
     { title: '理由', dataIndex: 'reason' },
@@ -265,12 +269,17 @@ export function RulesTab({ d, editable }: { d: ActivityDetail; editable: boolean
   ];
   return (
     <div>
-      <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="内定必须填写理由，所有内定都会写入审计日志，并在公平性报告中向公众披露，无法隐藏。" />
       <Space style={{ marginBottom: 12 }}>
         {editable && canBan && <Button onClick={() => setOpen(2)}>设置“禁止中此奖”</Button>}
-        {editable && canFixed && <Button danger onClick={() => setOpen(1)}>设置内定</Button>}
+        {canFixed && <Button type="text" onClick={() => setSecret(true)}>高级设置</Button>}
       </Space>
-      <Table<Rule> rowKey="id" size="small" pagination={clientPager()} columns={cols} dataSource={rules} />
+      <Table<Rule> rowKey="id" size="small" pagination={clientPager()} columns={cols} dataSource={rules.filter((r) => r.ruleType === 2)}
+        locale={{ emptyText: '没有禁奖规则，这一步可以直接跳过' }} />
+      <Modal open={secret} title="高级设置：内定（请勿投屏）" width={760} footer={null} onCancel={() => setSecret(false)} destroyOnClose>
+        <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="内定必须填写理由，所有内定都会写入审计日志，并在公平性报告中向公众披露，无法隐藏。" />
+        {editable && <Button danger style={{ marginBottom: 12 }} onClick={() => setOpen(1)}>设置内定</Button>}
+        <Table<Rule> rowKey="id" size="small" pagination={clientPager()} columns={cols} dataSource={rules.filter((r) => r.ruleType === 1)} />
+      </Modal>
       {open && <RuleModal d={d} type={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); reload(); }} />}
     </div>
   );

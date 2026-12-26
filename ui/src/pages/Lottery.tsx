@@ -9,10 +9,12 @@ import { can } from '../api/session';
 import Stage, { MODE_LABEL } from '../display/Stage';
 import { act, showError } from '../utils/useAsync';
 import LiveStage from '../components/LiveStage';
+import RegisterModal from '../components/RegisterModal';
 import { GameControls, GameOpenModal, GamePanel } from '../components/GamePanel';
 import { displayMonitors, displayPresent, stageAssetsGet, stageViewSet, type StageAssets } from '../api/shell';
 import { clientPager } from '../utils/pagination';
-import { cleanMultiline, cleanText } from '../utils/validators';
+import { cleanText } from '../utils/validators';
+import { askReason } from '../utils/askReason';
 
 // 预览是否收起：只记在内存里，切换页面后保持
 let previewHiddenMemo = false;
@@ -33,6 +35,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
   const [unfinished, setUnfinished] = useState<Round[]>([]);
   const [wizard, setWizard] = useState(false);
   const canDraw = can('lottery:draw');
+  const [registering, setRegistering] = useState(false);
   const [game, setGame] = useState<Game | null>(null);
   const [gameModal, setGameModal] = useState(false);
   const [board, setBoard] = useState<HonorGroup[] | null>(null);
@@ -107,7 +110,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
   const openWin = async () => {
     if (!aid) return false;
     try {
-      await rd.windowOpen('display', aid);
+      await rd.windowOpen(aid);
       setTimeout(() => state && void emit('display://cfg', state), 800);
       return true;
     } catch (e) {
@@ -188,22 +191,8 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
     }
   };
 
-  const reasonPrompt = (title: string, onOk: (reason: string) => Promise<unknown>) => {
-    let reason = '';
-    Modal.confirm({
-      title,
-      content: <Input.TextArea rows={3} maxLength={200} placeholder="请填写理由（必填，200 字以内）" onChange={(e) => (reason = cleanMultiline(e.target.value))} />,
-      okText: '确定',
-      cancelText: '取消',
-      onOk: async () => {
-        if (!reason.trim()) {
-          message.error('请填写理由后再确定。');
-          return Promise.reject(new Error('empty'));
-        }
-        await run(() => onOk(reason), '已完成。');
-      },
-    });
-  };
+  const reasonPrompt = (title: string, onOk: (reason: string) => Promise<unknown>) =>
+    askReason({ title, onOk: (reason) => run(() => onOk(reason), '已完成。') });
 
   // 切换活动的瞬间旧数据还没刷新，避免按上一个活动给提示
   const current = detail && detail.id === aid ? detail : null;
@@ -335,6 +324,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
         )}
         <Button disabled={!aid} onClick={() => board ? void showBoard(null) : void rd.honorRoll(aid as number).then((g) => showBoard(g ?? [])).catch(showError)}>{board ? '收起中奖榜单' : '大屏显示中奖榜单'}</Button>
         <Button disabled={!aid || busy} onClick={() => void verifyAll()}>整场复算校验</Button>
+        {can('participant:manage') && can('activity:edit') && <Button disabled={!current || current.status > 2} onClick={() => setRegistering(true)}>临时来人登记</Button>}
       </Space>
       <Space wrap size={16}>
         <Button size="small" onClick={() => { previewHiddenMemo = !previewHidden; setPreviewHidden(!previewHidden); }}>{previewHidden ? '显示预览' : '隐藏预览'}</Button>
@@ -346,6 +336,7 @@ export default function Lottery({ activityId }: { activityId?: number } = {}) {
         )}
       </Space>
       {gameOpen && game && <GamePanel game={game} spinMs={spinMs} canDraw={canDraw} onChanged={async () => { if (board) await showBoard(null); void checkProjector(); await reload(); }} />}
+      {registering && aid && <RegisterModal activityId={aid} onClose={() => setRegistering(false)} onAdded={() => void reload()} />}
       {canDraw && (
         <GameOpenModal open={gameModal} activityId={aid ?? 0} prizes={freePrizes} onClose={() => setGameModal(false)}
           onOpened={async () => { setGameModal(false); if (board) await showBoard(null); await reload(); await present(); }} />

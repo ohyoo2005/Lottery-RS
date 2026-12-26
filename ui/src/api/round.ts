@@ -49,7 +49,6 @@ export interface Winner {
   prizeName: string;
   claimCode: string;
   claimStatus: number;
-  isFixed: boolean;
   drawTime: number;
 }
 export interface DrawOutcome {
@@ -118,8 +117,7 @@ export const roundWinners = (id: number) => c<Winner[]>('round_winners', { id })
 export const roundUnfinished = () => c<Round[]>('round_unfinished');
 export const displayStateGet = (activityId: number) => c<DisplayState>('display_state_get', { activityId });
 export const fairnessVerify = (roundId: number) => c<VerifyReport>('fairness_verify', { roundId });
-export const windowOpen = (kind: 'display' | 'preview', activityId: number) =>
-  c<null>('window_open', { kind, activityId });
+export const windowOpen = (activityId: number) => c<null>('window_open', { activityId });
 
 export interface DrawEvent {
   id: number;
@@ -127,7 +125,6 @@ export interface DrawEvent {
   ts: number;
   actor: string;
   kind: string;
-  payload: unknown;
 }
 export const drawEventList = (roundId: number) => c<DrawEvent[]>('draw_event_list', { roundId });
 export const historyActivities = () => c<{ id: number; name: string }[]>('history_activities');

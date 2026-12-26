@@ -30,7 +30,6 @@ pub const POLICY_ROUND: i64 = 0;
 pub const POLICY_ACTIVITY: i64 = 1;
 pub const POLICY_ANY: i64 = 2;
 
-pub const KIND_NORMAL: i64 = 0;
 pub const KIND_REDRAW: i64 = 1;
 /// 抽奖品场次的容器轮次。
 pub const KIND_GAME: i64 = 2;
